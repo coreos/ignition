@@ -23,7 +23,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync/atomic"
 	"testing"
 
 	"github.com/coreos/ignition/v2/butane/base/util"
@@ -59,7 +58,7 @@ func TestLocalFileReaderAcrossFCOSBasePackages(t *testing.T) {
 			filesDir := t.TempDir()
 			writeReaderTestFile(t, filepath.Join(filesDir, "payload.txt"), []byte("disk contents"))
 			want := "processed by reader for " + version
-			var calls atomic.Int32
+			var calls int
 			reader := func(path string) ([]byte, error) {
 				if filepath.Clean(path) != filepath.Join(filesDir, "payload.txt") {
 					t.Errorf("reader path = %q, want a file inside %q", path, filesDir)
@@ -67,7 +66,7 @@ func TestLocalFileReaderAcrossFCOSBasePackages(t *testing.T) {
 				if err := util.EnsurePathWithinFilesDir(path, filesDir); err != nil {
 					t.Errorf("reader path %q escaped files directory %q: %v", path, filesDir, err)
 				}
-				calls.Add(1)
+				calls++
 				return []byte(want), nil
 			}
 
@@ -80,8 +79,8 @@ func TestLocalFileReaderAcrossFCOSBasePackages(t *testing.T) {
 			if got := decodeReaderTestFile(t, output, "/etc/reader-test", nil); string(got) != want {
 				t.Fatalf("embedded contents = %q, want %q", got, want)
 			}
-			if got := calls.Load(); got != 1 {
-				t.Fatalf("reader called %d times, want 1", got)
+			if calls != 1 {
+				t.Fatalf("reader called %d times, want 1", calls)
 			}
 		})
 	}
