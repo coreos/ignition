@@ -102,7 +102,7 @@ func (s *stage) createCrypttabEntries(config types.Config) error {
 			})
 		}
 		options := buildCrypttabOptions(hasNetworkDev)
-		uri := dataurl.EncodeBytes([]byte(fmt.Sprintf("%s UUID=%s %s luks%s\n", luks.Name, uuid, keyfile, options)))
+		uri := dataurl.EncodeBytes(fmt.Appendf(nil, "%s UUID=%s %s luks%s\n", luks.Name, uuid, keyfile, options))
 		crypttab.Append = append(crypttab.Append, types.Resource{
 			Source: &uri,
 		})

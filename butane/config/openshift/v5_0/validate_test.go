@@ -407,7 +407,7 @@ func TestToConfigBytesFileModes(t *testing.T) {
 	for _, mode := range []int{0777, 04755, 02755, 01755, 07777} {
 		for _, raw := range []bool{false, true} {
 			t.Run(fmt.Sprintf("mode %#o raw %v", mode, raw), func(t *testing.T) {
-				in := []byte(fmt.Sprintf(`variant: openshift
+				in := fmt.Appendf(nil, `variant: openshift
 version: 5.0.0
 metadata:
   name: 99-worker-mode
@@ -417,7 +417,7 @@ storage:
   files:
     - path: /etc/test
       mode: %#o
-`, mode))
+`, mode)
 				out, r, err := ToConfigBytes(in, common.TranslateBytesOptions{Raw: raw})
 				if mode == 0777 {
 					assert.NoError(t, err)
