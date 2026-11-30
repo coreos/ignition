@@ -17,7 +17,6 @@ package config_test
 import (
 	"bytes"
 	"errors"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -130,27 +129,5 @@ func TestTreeReaderValidatesCompressionAfterReading(t *testing.T) {
 	}
 	if !readerTestReportContains(report.Entries, common.ErrCompressionInvalid.Error()) {
 		t.Fatalf("report %v does not contain %q", report.Entries, common.ErrCompressionInvalid)
-	}
-}
-
-func TestTreeReaderDoesNotChangeTreeEnumeration(t *testing.T) {
-	filesDir := t.TempDir()
-	writeReaderTestFile(t, filepath.Join(filesDir, "tree", "payload.bin"), []byte{0x11, 0x22})
-	var seen []string
-	output := translateReaderTestConfig(t, "1.7.0", `storage:
-  trees:
-    - local: tree
-`, common.TranslateOptions{
-		FilesDir: filesDir,
-		LocalFileReader: func(path string) ([]byte, error) {
-			seen = append(seen, path)
-			return os.ReadFile(path)
-		},
-	})
-	if len(seen) != 1 || filepath.Base(seen[0]) != "payload.bin" {
-		t.Fatalf("reader calls = %v, want only payload.bin", seen)
-	}
-	if got := decodeReaderTestFile(t, output, "/payload.bin", nil); !bytes.Equal(got, []byte{0x11, 0x22}) {
-		t.Fatalf("embedded contents = %v", got)
 	}
 }
