@@ -8,4 +8,4 @@ if [ -z ${BIN_PATH+a} ]; then
 	BIN_PATH=${PWD}/bin/$(go env GOARCH)
 fi
 go build -o ${BIN_PATH}/doc internal/doc/main.go
-${BIN_PATH}/doc ${PWD}/docs
+${BIN_PATH}/doc ${PWD}/../docs/butane

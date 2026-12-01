@@ -17,6 +17,14 @@ kramdown:
 remote_theme: just-the-docs/just-the-docs@v0.12.0
 plugins:
   - jekyll-remote-theme
+  - jekyll-redirect-from
+
+# Butane docs live in docs/butane and keep their published /butane/ URLs.
+defaults:
+  - scope:
+      path: "butane"
+    values:
+      permalink: /butane/:basename/
 
 color_scheme: coreos
 
