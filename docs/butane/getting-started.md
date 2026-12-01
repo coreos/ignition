@@ -110,5 +110,5 @@ To see some examples for what else Butane can do, head over to the [examples][ex
 
 [spec]: specs.md
 [ignition]: https://coreos.github.io/ignition/
-[supported-platforms]: /supported-platforms/
+[supported-platforms]: {{ "/supported-platforms/" | relative_url }}
 [examples]: examples.md

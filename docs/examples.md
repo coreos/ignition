@@ -9,7 +9,7 @@ parent: Examples
 
 These examples are written in version 3.0.0 of the config. Ignition v2.0.0+ understands all configs with version 3.0.0+.
 
-Ignition also accepts Butane YAML configs and transpiles them automatically at boot (Ignition 2.27.0 and later). Butane is usually easier to write by hand, and the [Butane examples](/butane/examples/) cover the same kinds of configuration in YAML. The first example below is shown in both formats.
+Ignition also accepts Butane YAML configs and transpiles them automatically at boot (Ignition 2.27.0 and later). Butane is usually easier to write by hand, and the [Butane examples]({{ "/butane/examples/" | relative_url }}) cover the same kinds of configuration in YAML. The first example below is shown in both formats.
 
 1. TOC
 {:toc}

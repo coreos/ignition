@@ -16,10 +16,10 @@ Occasionally, there are changes made to Ignition's configuration that break back
 ## Butane configs
 
 If you maintain Butane configs rather than Ignition JSON, see the Butane
-upgrading guides instead: [Fedora CoreOS](/butane/upgrading-fcos/),
-[Flatcar](/butane/upgrading-flatcar/),
-[OpenShift](/butane/upgrading-openshift/),
-and [RHEL for Edge](/butane/upgrading-r4e/).
+upgrading guides instead: [Fedora CoreOS]({{ "/butane/upgrading-fcos/" | relative_url }}),
+[Flatcar]({{ "/butane/upgrading-flatcar/" | relative_url }}),
+[OpenShift]({{ "/butane/upgrading-openshift/" | relative_url }}),
+and [RHEL for Edge]({{ "/butane/upgrading-r4e/" | relative_url }}).
 
 ## From Version 3.6.0 to 3.7.0-experimental
 
@@ -221,7 +221,7 @@ The `format` field of the `filesystems` section can now be set to `none`. This s
 }
 ```
 
-Refer to the [filesystem reuse semantics](/operator-notes/#filesystem-reuse-semantics) for more information.
+Refer to the [filesystem reuse semantics]({{ "/operator-notes/#filesystem-reuse-semantics" | relative_url }}) for more information.
 
 ## From Version 3.1.0 to 3.2.0
 

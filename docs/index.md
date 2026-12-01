@@ -17,10 +17,10 @@ Most people should write a Butane config and let Ignition apply it. Ignition JSO
 
 The provisioning engine: what it does during first boot, how it fetches and validates a config, and how to troubleshoot a boot that failed.
 
-- [Ignition JSON configs](/getting-started/): write and validate a JSON config.
-- [Ignition specifications](/specs/): the versioned JSON specs, v3.0.0 through v3.7.0-experimental.
-- [Operator notes](/operator-notes/): logs, validation, troubleshooting.
-- [Supported platforms](/supported-platforms/): where Ignition can fetch a config from.
+- [Ignition JSON configs]({{ "/getting-started/" | relative_url }}): write and validate a JSON config.
+- [Ignition specifications]({{ "/specs/" | relative_url }}): the versioned JSON specs, v3.0.0 through v3.7.0-experimental.
+- [Operator notes]({{ "/operator-notes/" | relative_url }}): logs, validation, troubleshooting.
+- [Supported platforms]({{ "/supported-platforms/" | relative_url }}): where Ignition can fetch a config from.
 
 ## Butane
 
@@ -34,4 +34,4 @@ The authoring format: the YAML you write by hand, the sugar it provides, and the
 ## Both
 
 - [Configuration specifications](configuration-specifications.md): every spec version, for both formats, in one place.
-- [Development](/development/): working on Ignition and Butane.
+- [Development]({{ "/development/" | relative_url }}): working on Ignition and Butane.

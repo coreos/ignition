@@ -13,7 +13,7 @@ Ignition 2.27.0 and later reads Butane configs directly, so you do not need to k
 
 For details about changes in new versions of Butane config specs, see the guide for your specific config variant:
 
-- [Fedora CoreOS](/butane/upgrading-fcos/) (`fcos`)
-- [Flatcar](/butane/upgrading-flatcar/) (`flatcar`)
-- [OpenShift](/butane/upgrading-openshift/) (`openshift`)
-- [RHEL for Edge](/butane/upgrading-r4e/) (`r4e`)
+- [Fedora CoreOS]({{ "/butane/upgrading-fcos/" | relative_url }}) (`fcos`)
+- [Flatcar]({{ "/butane/upgrading-flatcar/" | relative_url }}) (`flatcar`)
+- [OpenShift]({{ "/butane/upgrading-openshift/" | relative_url }}) (`openshift`)
+- [RHEL for Edge]({{ "/butane/upgrading-r4e/" | relative_url }}) (`r4e`)

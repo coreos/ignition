@@ -65,7 +65,7 @@ When Ignition enables systemd services, it doesn't directly create the symlinks 
 Ignition is not typically run more than once during a machine's lifetime in a given role, so this situation requiring manual systemd intervention does not commonly arise.
 
 [conditions]: https://www.freedesktop.org/software/systemd/man/systemd.unit.html#ConditionFirstBoot=
-[butanespecs]: /butane/specs/
+[butanespecs]: {{ "/butane/specs/" | relative_url }}
 [configspec]: specs.md
 [examples]: examples.md
 [firstboot]: rationale.md#ignition-runs-only-on-the-first-boot

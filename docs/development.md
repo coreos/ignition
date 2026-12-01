@@ -20,7 +20,7 @@ sudo dnf install libblkid-devel
 
 ## Development notes
 
-See also the [Ignition rationale](/rationale/).
+See also the [Ignition rationale]({{ "/rationale/" | relative_url }}).
 
 ### Code structure
 
@@ -28,7 +28,7 @@ The [frontend](https://github.com/coreos/ignition/tree/main/config) handles conf
 
 ### Adding functionality
 
-New config directives should only be added if the desired behavior cannot reasonably be achieved with existing directives.  User-friendly wrappers for existing syntax ("sugar") should be handled by [Butane](/butane/).
+New config directives should only be added if the desired behavior cannot reasonably be achieved with existing directives.  User-friendly wrappers for existing syntax ("sugar") should be handled by [Butane]({{ "/butane/" | relative_url }}).
 
 New behavior should only be added in the current experimental spec.  If new functionality is backported to older specs, and a config using an older spec comes to depend on that functionality, then it won't be obvious that the config will not work on all Ignition versions supporting that spec.  It's not always possible to follow this restriction, since the backend doesn't know what config version the user specified.  Where possible, use config validation to prevent the backend from seeing config directives that a spec version doesn't support (for example, values of the filesystem `format` field).
 
@@ -95,6 +95,9 @@ variant/version pair with `config`.
 
 ### Adding sugar
 
+Sugar implementations should generally translate the sugar into a fresh Ignition config struct, then use Ignition config merging to merge that struct with the user's config.  The desugared struct should be the merge parent and the user's config the child, allowing the user to override field values produced by desugaring.
+
+This approach may not always be suitable, since Ignition's config merging isn't always expressive enough.  In that case, it may be necessary to directly modify the user's Ignition config struct.
 
 ### Modifying existing functionality
 

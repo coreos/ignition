@@ -8,5 +8,5 @@ has_children: true
 
 The same kinds of configuration, shown in both formats:
 
-- [Butane examples](/butane/examples/) cover users, files, systemd units, filesystems, partitions, RAID and LUKS in YAML. Start here unless you have a reason to write JSON.
-- [Ignition JSON examples](/examples/) cover the equivalent JSON configs, including services, files on the root filesystem, reformatting `/var`, and RAID data volumes.
+- [Butane examples]({{ "/butane/examples/" | relative_url }}) cover users, files, systemd units, filesystems, partitions, RAID and LUKS in YAML. Start here unless you have a reason to write JSON.
+- [Ignition JSON examples]({{ "/examples/" | relative_url }}) cover the equivalent JSON configs, including services, files on the root filesystem, reformatting `/var`, and RAID data volumes.

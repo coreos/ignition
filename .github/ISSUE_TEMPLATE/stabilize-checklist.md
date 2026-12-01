@@ -59,7 +59,7 @@ The changes that are required to achieve these effects are typically the followi
 - [ ] Run `generate` to regenerate Go schemas and spec docs.
 - [ ] Add a section to `docs/migrating-configs.md`.
 - [ ] In `docs/specs.md`, update the list of stable and experimental spec versions (listing the latest stable release first) and update the table listing the Ignition release where a spec has been marked as stable.
-- [ ] Run `./generate` in `butane/` to regenerate `butane/docs/config-*.md`, and update the version lists in `butane/docs/specs.md` for the corresponding Butane spec stabilization.
+- [ ] Run `./generate` in `butane/` to regenerate `docs/butane/config-*.md`, and update the version lists in `docs/butane/specs.md` for the corresponding Butane spec stabilization.
 - [ ] Note the stabilization in `docs/release-notes.md`, following the format of previous stabilizations. Drop the `-exp` version suffix from any notes for the upcoming release.
 
 ## External tests
@@ -77,7 +77,7 @@ If there are any external kola tests that are not part of the Ignition repo (e.g
 - [ ] Bump ignition-config-rs in coreos-installer to support the new spec in `iso customize` and `pxe customize`. Update release notes.
   - [ ] Put out a new coreos-installer release.
 - [ ] Add a new downgrade translation to [ign-converter](https://github.com/coreos/ign-converter/).
-- [ ] [Stabilize Butane specs](../../butane/docs/development.md#bumping-spec-versions).
+- [ ] [Stabilize Butane specs](../../docs/development.md#marking-an-experimental-spec-as-stable).
   - [ ] Put out a new release.
 - [ ] Drop `-experimental` from configs in [FCOS docs](https://github.com/coreos/fedora-coreos-docs/) and remove colocated experimental-config warnings
 - [ ] Revendor Ignition and Butane into coreos-assembler and update `mantle/platform/conf/conf.go` and `conf_test.go`.
