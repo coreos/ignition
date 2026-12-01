@@ -28,6 +28,10 @@ defaults:
 
 color_scheme: coreos
 
+# Render ```mermaid fences (used by the Ignition flow page) client-side.
+mermaid:
+  version: "10.9.1"
+
 # Aux links for the upper right navigation
 aux_links:
   "Ignition on GitHub":
