@@ -68,10 +68,7 @@ func (op *Operation) zapTable() error {
 		entriesSectors := (entriesBytes + usb - 1) / usb
 		// primary: header at LBA 1, entry array at entryLBA ..
 		// entryLBA+entriesSectors-1
-		primEnd := (hdr.entryLBA + entriesSectors) * usb
-		if primEnd > usize {
-			primEnd = usize
-		}
+		primEnd := min((hdr.entryLBA+entriesSectors)*usb, usize)
 		if err := zeroRange(f, usb, primEnd, sectorSize); err != nil {
 			return fmt.Errorf("zeroing primary GPT: %v", err)
 		}
@@ -80,10 +77,7 @@ func (op *Operation) zapTable() error {
 		// claims an off-device backup LBA cannot drive us backwards
 		// into the primary area.
 		if hdr.backupLBA > entriesSectors+33 {
-			bkEnd := (hdr.backupLBA + 1) * usb
-			if bkEnd > usize {
-				bkEnd = usize
-			}
+			bkEnd := min((hdr.backupLBA+1)*usb, usize)
 			bkStart := bkEnd - entriesSectors*usb
 			if bkStart > primEnd {
 				if err := zeroRange(f, bkStart, bkEnd, sectorSize); err != nil {
@@ -142,10 +136,7 @@ func readGPTHeader(f *os.File, sectorSize int64) (*gptHeader, error) {
 func zeroRange(f *os.File, start, end uint64, chunk int64) error {
 	zeros := make([]byte, chunk)
 	for off := start; off < end; off += uint64(chunk) {
-		n := uint64(chunk)
-		if end-off < n {
-			n = end - off
-		}
+		n := min(end-off, uint64(chunk))
 		if _, err := f.WriteAt(zeros[:n], int64(off)); err != nil {
 			return err
 		}

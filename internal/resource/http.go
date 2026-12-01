@@ -360,10 +360,7 @@ func (c HttpClient) httpReaderWithHeader(opts FetchOptions, url string) (io.Read
 			return nil, 0, cancelFn, ErrTimeout
 		}
 
-		duration = duration * 2
-		if duration > maxBackoff {
-			duration = maxBackoff
-		}
+		duration = min(duration*2, maxBackoff)
 	}
 }
 
