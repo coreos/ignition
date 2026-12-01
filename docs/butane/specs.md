@@ -1,71 +1,73 @@
 ---
 has_children: true
-nav_order: 4
+nav_order: 2
 has_toc: false
+title: Butane specifications
+parent: Configuration specifications
 ---
 
-# Configuration specifications
+# Butane specifications
 
 Butane Configs must conform to a specific variant and version of the Butane schema, specified with the `variant` and `version` fields in the configuration.
 
 Each variant/version corresponds to a specific Ignition spec version. Ignition 2.27.0 and later reads Butane configs directly, transpiling them at boot; the `butane` CLI is only needed for older Ignition versions, validation ahead of time, and configs that reference local files.
 
-See the [Upgrading Configs](upgrading.md) page for instructions to update a configuration to the latest specification.
+See the [Upgrading Configs](/butane/upgrading/) page for instructions to update a configuration to the latest specification.
 
 ## Stable specification versions
 
 We recommend that you always use the latest **stable** specification for your operating system to benefit from new features and bug fixes. The following **stable** specification versions are currently supported in Butane:
 
 - Fedora CoreOS (`fcos`)
-  - [v1.7.0](config-fcos-v1_7.md)
-  - [v1.6.0](config-fcos-v1_6.md)
-  - [v1.5.0](config-fcos-v1_5.md)
-  - [v1.4.0](config-fcos-v1_4.md)
-  - [v1.3.0](config-fcos-v1_3.md)
-  - [v1.2.0](config-fcos-v1_2.md)
-  - [v1.1.0](config-fcos-v1_1.md)
-  - [v1.0.0](config-fcos-v1_0.md)
+  - [v1.7.0](/butane/config-fcos-v1_7/)
+  - [v1.6.0](/butane/config-fcos-v1_6/)
+  - [v1.5.0](/butane/config-fcos-v1_5/)
+  - [v1.4.0](/butane/config-fcos-v1_4/)
+  - [v1.3.0](/butane/config-fcos-v1_3/)
+  - [v1.2.0](/butane/config-fcos-v1_2/)
+  - [v1.1.0](/butane/config-fcos-v1_1/)
+  - [v1.0.0](/butane/config-fcos-v1_0/)
 - Flatcar (`flatcar`)
-  - [v1.1.0](config-flatcar-v1_1.md)
-  - [v1.0.0](config-flatcar-v1_0.md)
+  - [v1.1.0](/butane/config-flatcar-v1_1/)
+  - [v1.0.0](/butane/config-flatcar-v1_0/)
 - OpenShift (`openshift`)
-  - [v5.0.0](config-openshift-v5_0.md)
-  - [v4.22.0](config-openshift-v4_22.md)
-  - [v4.21.0](config-openshift-v4_21.md)
-  - [v4.20.0](config-openshift-v4_20.md)
-  - [v4.19.0](config-openshift-v4_19.md)
-  - [v4.18.0](config-openshift-v4_18.md)
-  - [v4.17.0](config-openshift-v4_17.md)
-  - [v4.16.0](config-openshift-v4_16.md)
-  - [v4.15.0](config-openshift-v4_15.md)
-  - [v4.14.0](config-openshift-v4_14.md)
-  - [v4.13.0](config-openshift-v4_13.md)
-  - [v4.12.0](config-openshift-v4_12.md)
-  - [v4.11.0](config-openshift-v4_11.md)
-  - [v4.10.0](config-openshift-v4_10.md)
-  - [v4.9.0](config-openshift-v4_9.md)
-  - [v4.8.0](config-openshift-v4_8.md)
+  - [v5.0.0](/butane/config-openshift-v5_0/)
+  - [v4.22.0](/butane/config-openshift-v4_22/)
+  - [v4.21.0](/butane/config-openshift-v4_21/)
+  - [v4.20.0](/butane/config-openshift-v4_20/)
+  - [v4.19.0](/butane/config-openshift-v4_19/)
+  - [v4.18.0](/butane/config-openshift-v4_18/)
+  - [v4.17.0](/butane/config-openshift-v4_17/)
+  - [v4.16.0](/butane/config-openshift-v4_16/)
+  - [v4.15.0](/butane/config-openshift-v4_15/)
+  - [v4.14.0](/butane/config-openshift-v4_14/)
+  - [v4.13.0](/butane/config-openshift-v4_13/)
+  - [v4.12.0](/butane/config-openshift-v4_12/)
+  - [v4.11.0](/butane/config-openshift-v4_11/)
+  - [v4.10.0](/butane/config-openshift-v4_10/)
+  - [v4.9.0](/butane/config-openshift-v4_9/)
+  - [v4.8.0](/butane/config-openshift-v4_8/)
 - RHEL for Edge (`r4e`)
-  - [v1.1.0](config-r4e-v1_1.md)
-  - [v1.0.0](config-r4e-v1_0.md)
+  - [v1.1.0](/butane/config-r4e-v1_1/)
+  - [v1.0.0](/butane/config-r4e-v1_0/)
 - Fedora IoT (`fiot`)
-  - [v1.0.0](config-fiot-v1_0.md)
+  - [v1.0.0](/butane/config-fiot-v1_0/)
 
 ## Experimental specification versions
 
 Do not use **experimental** specifications for anything beyond **development and testing** as they are subject to change **without warning or announcement**. The following **experimental** specification versions are currently available in Butane:
 
 - Fedora CoreOS (`fcos`)
-  - [v1.8.0-experimental](config-fcos-v1_8-exp.md)
+  - [v1.8.0-experimental](/butane/config-fcos-v1_8-exp/)
 - Flatcar (`flatcar`)
-  - [v1.2.0-experimental](config-flatcar-v1_2-exp.md)
+  - [v1.2.0-experimental](/butane/config-flatcar-v1_2-exp/)
 - OpenShift (`openshift`)
-  - [v5.1.0-experimental](config-openshift-v5_1-exp.md)
-  - [v4.23.0-experimental](config-openshift-v4_23-exp.md)
+  - [v5.1.0-experimental](/butane/config-openshift-v5_1-exp/)
+  - [v4.23.0-experimental](/butane/config-openshift-v4_23-exp/)
 - RHEL for Edge (`r4e`)
-  - [v1.2.0-experimental](config-r4e-v1_2-exp.md)
+  - [v1.2.0-experimental](/butane/config-r4e-v1_2-exp/)
 - Fedora IoT (`fiot`)
-  - [v1.1.0-experimental](config-fiot-v1_1-exp.md)
+  - [v1.1.0-experimental](/butane/config-fiot-v1_1-exp/)
 
 ## Butane specifications and Ignition specifications
 

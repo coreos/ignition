@@ -1,8 +1,10 @@
 ---
-nav_order: 2
+nav_order: 1
+title: Butane configs
+parent: Getting started
 ---
 
-# Getting started
+# Butane configs
 
 Butane (formerly the Fedora CoreOS Config Transpiler) is Ignition's human-readable configuration format. Butane configs are YAML files that describe how a machine should be provisioned: users, filesystems, networking, systemd units, and more. Ignition 2.27.0 and later reads Butane configs directly and transpiles them at boot; for older Ignition versions, the `butane` CLI converts a Butane config into an Ignition JSON config that can be given to the machine.
 
@@ -108,5 +110,5 @@ To see some examples for what else Butane can do, head over to the [examples][ex
 
 [spec]: specs.md
 [ignition]: https://coreos.github.io/ignition/
-[supported-platforms]: https://coreos.github.io/ignition/supported-platforms/
+[supported-platforms]: /supported-platforms/
 [examples]: examples.md

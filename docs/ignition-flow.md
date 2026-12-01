@@ -1,3 +1,8 @@
+---
+title: Ignition flow
+parent: Operator notes
+nav_order: 2
+---
 ```mermaid
 flowchart TB
     %% ===== IGNITION BOOT FLOW =====

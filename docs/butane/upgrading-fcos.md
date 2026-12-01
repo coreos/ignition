@@ -254,7 +254,7 @@ storage:
       format: none
 ```
 
-Refer to the [Ignition filesystem reuse semantics](https://coreos.github.io/ignition/operator-notes/#filesystem-reuse-semantics) for more information.
+Refer to the [Ignition filesystem reuse semantics](/operator-notes/#filesystem-reuse-semantics) for more information.
 
 ### Automatic generation of systemd swap units
 

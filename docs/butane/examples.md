@@ -1,8 +1,10 @@
 ---
-nav_order: 3
+nav_order: 1
+title: Butane examples
+parent: Examples
 ---
 
-# Examples
+# Butane examples
 {: .no_toc }
 
 1. TOC

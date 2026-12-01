@@ -1,8 +1,10 @@
 ---
-nav_order: 3
+nav_order: 2
+title: Ignition JSON configs
+parent: Getting started
 ---
 
-# Getting Started
+# Ignition JSON configs
 {: .no_toc }
 
 1. TOC
@@ -63,7 +65,7 @@ When Ignition enables systemd services, it doesn't directly create the symlinks 
 Ignition is not typically run more than once during a machine's lifetime in a given role, so this situation requiring manual systemd intervention does not commonly arise.
 
 [conditions]: https://www.freedesktop.org/software/systemd/man/systemd.unit.html#ConditionFirstBoot=
-[butanespecs]: https://github.com/coreos/ignition/blob/main/butane/docs/specs.md
+[butanespecs]: /butane/specs/
 [configspec]: specs.md
 [examples]: examples.md
 [firstboot]: rationale.md#ignition-runs-only-on-the-first-boot

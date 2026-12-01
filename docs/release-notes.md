@@ -1,5 +1,7 @@
 ---
-nav_order: 9
+title: Release notes
+nav_order: 8
+has_children: true
 ---
 
 # Release Notes

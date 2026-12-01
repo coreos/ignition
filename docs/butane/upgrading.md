@@ -1,7 +1,8 @@
 ---
 has_children: true
-nav_order: 5
+nav_order: 4
 has_toc: false
+title: Upgrading configs
 ---
 
 # Upgrading configs
@@ -12,7 +13,7 @@ Ignition 2.27.0 and later reads Butane configs directly, so you do not need to k
 
 For details about changes in new versions of Butane config specs, see the guide for your specific config variant:
 
-- [Fedora CoreOS](upgrading-fcos.md) (`fcos`)
-- [Flatcar](upgrading-flatcar.md) (`flatcar`)
-- [OpenShift](upgrading-openshift.md) (`openshift`)
-- [RHEL for Edge](upgrading-r4e.md) (`r4e`)
+- [Fedora CoreOS](/butane/upgrading-fcos/) (`fcos`)
+- [Flatcar](/butane/upgrading-flatcar/) (`flatcar`)
+- [OpenShift](/butane/upgrading-openshift/) (`openshift`)
+- [RHEL for Edge](/butane/upgrading-r4e/) (`r4e`)

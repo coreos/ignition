@@ -1,5 +1,7 @@
 ---
+title: Operator notes
 nav_order: 7
+has_children: true
 ---
 
 # Operator Notes

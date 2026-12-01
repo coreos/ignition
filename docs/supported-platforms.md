@@ -1,5 +1,7 @@
 ---
-nav_order: 8
+title: Supported platforms
+nav_order: 1
+parent: Operator notes
 ---
 
 # Supported Platforms

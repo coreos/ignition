@@ -1,8 +1,10 @@
 ---
-nav_order: 6
+nav_order: 5
+title: Ignition configs
+parent: Upgrading configs
 ---
 
-# Upgrading Configs
+# Ignition configs
 {: .no_toc }
 
 Occasionally, there are changes made to Ignition's configuration that break backward compatibility. While this is not a concern for running machines (since Ignition only runs one time during first boot), it is a concern for those who maintain configuration files. This document serves to detail each of the breaking changes and tries to provide some reasoning for the change. This does not cover all of the changes to the spec - just those that need to be considered when migrating from one version to the next.
@@ -14,14 +16,10 @@ Occasionally, there are changes made to Ignition's configuration that break back
 ## Butane configs
 
 If you maintain Butane configs rather than Ignition JSON, see the Butane
-upgrading guides instead: [Fedora CoreOS](https://github.com/coreos/ignition/blob/main/butane/docs/upgrading-fcos.md),
-[Flatcar](https://github.com/coreos/ignition/blob/main/butane/docs/upgrading-flatcar.md),
-[OpenShift](https://github.com/coreos/ignition/blob/main/butane/docs/upgrading-openshift.md),
-and [RHEL for Edge](https://github.com/coreos/ignition/blob/main/butane/docs/upgrading-r4e.md).
-Each Butane spec version targets a specific Ignition spec version. Since
-Ignition 2.27.0, Butane configs are accepted directly at boot, so you can
-update the Butane config in place without maintaining a separate transpiled
-JSON file, unless it references local files.
+upgrading guides instead: [Fedora CoreOS](/butane/upgrading-fcos/),
+[Flatcar](/butane/upgrading-flatcar/),
+[OpenShift](/butane/upgrading-openshift/),
+and [RHEL for Edge](/butane/upgrading-r4e/).
 
 ## From Version 3.6.0 to 3.7.0-experimental
 
@@ -223,7 +221,7 @@ The `format` field of the `filesystems` section can now be set to `none`. This s
 }
 ```
 
-Refer to the [filesystem reuse semantics](operator-notes.md#filesystem-reuse-semantics) for more information.
+Refer to the [filesystem reuse semantics](/operator-notes/#filesystem-reuse-semantics) for more information.
 
 ## From Version 3.1.0 to 3.2.0
 
