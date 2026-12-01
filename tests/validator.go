@@ -69,7 +69,7 @@ func getPartitionSet(device string) (map[int]struct{}, error) {
 	}
 	re := regexp.MustCompile(`^` + regexp.QuoteMeta(device) + `\S*?(\d+)\s+`)
 	ret := map[int]struct{}{}
-	for _, line := range strings.Split(string(sfdiskOverview), "\n") {
+	for line := range strings.SplitSeq(string(sfdiskOverview), "\n") {
 		match := re.FindStringSubmatch(line)
 		if match != nil {
 			num, err := strconv.Atoi(match[1])

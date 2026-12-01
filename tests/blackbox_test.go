@@ -80,7 +80,6 @@ func TestMain(m *testing.M) {
 
 func TestIgnitionBlackBox(t *testing.T) {
 	for _, test := range register.Tests[register.PositiveTest] {
-		test := test
 		t.Run(test.Name, func(t *testing.T) {
 			if killContext.Err() != nil || (testing.Short() && test.ConfigMinVersion != test.ConfigVersion) {
 				t.SkipNow()
@@ -105,7 +104,6 @@ func TestIgnitionBlackBox(t *testing.T) {
 
 func TestIgnitionBlackBoxNegative(t *testing.T) {
 	for _, test := range register.Tests[register.NegativeTest] {
-		test := test
 		t.Run(test.Name, func(t *testing.T) {
 			if killContext.Err() != nil || (testing.Short() && test.ConfigMinVersion != test.ConfigVersion) {
 				t.SkipNow()

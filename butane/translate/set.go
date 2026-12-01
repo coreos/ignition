@@ -73,11 +73,12 @@ func (ts TranslationSet) String() string {
 	sort.Slice(entries, func(i, j int) bool {
 		return entries[i].sortKey < entries[j].sortKey
 	})
-	str := fmt.Sprintf("TranslationSet: %v → %v\n", ts.FromTag, ts.ToTag)
+	var str strings.Builder
+	fmt.Fprintf(&str, "TranslationSet: %v → %v\n", ts.FromTag, ts.ToTag)
 	for _, entry := range entries {
-		str += entry.formatted + "\n"
+		str.WriteString(entry.formatted + "\n")
 	}
-	return str
+	return str.String()
 }
 
 // AddTranslation adds a translation to the set

@@ -182,7 +182,7 @@ func readPartitionerFromCmdline() (string, error) {
 		return "sgdisk", fmt.Errorf("couldn't read kernel cmdline, defaulting to sgdisk partitioner: %w", err)
 	}
 	var warning error
-	for _, arg := range strings.Split(strings.TrimSpace(string(cmdline)), " ") {
+	for arg := range strings.SplitSeq(strings.TrimSpace(string(cmdline)), " ") {
 		parts := strings.SplitN(arg, "=", 2)
 		if parts[0] != "ignition.partitioner" || len(parts) != 2 {
 			continue
