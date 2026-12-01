@@ -68,9 +68,23 @@ ignition_validate_cross() {
 butane() {
 	local name="butane"
 	local butane_ldflags="-X github.com/coreos/ignition/v2/butane/internal/version.Raw=${VERSION}"
+	# Prefer -buildmode=pie for GNU_RELRO (Fedora rpminspect). Some arches need
+	# external (cgo) linking for PIE with Go 1.25/1.26 (and still with newer Go
+	# for 386/arm/riscv64); linux/ppc64 rejects PIE entirely on those versions.
+	# https://github.com/golang/go/issues/77449
+	local cgo_enabled=0
+	local buildmode_args=(-buildmode=pie)
+	case "${GOOS}/${GOARCH}" in
+	linux/386|linux/arm|linux/riscv64|linux/s390x)
+		cgo_enabled=1
+		;;
+	linux/ppc64)
+		buildmode_args=()
+		;;
+	esac
 
 	echo "Building ${name}..."
-	CGO_ENABLED=0 go build -ldflags "${butane_ldflags}" -o "${BIN_PATH}/${name}" ${REPO_PATH}/butane/internal
+	CGO_ENABLED=${cgo_enabled} go build "${buildmode_args[@]}" -ldflags "${butane_ldflags}" -o "${BIN_PATH}/${name}" ${REPO_PATH}/butane/internal
 }
 
 build_cross_butane() {
