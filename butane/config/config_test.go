@@ -40,7 +40,7 @@ func TestOpenShiftVersions(t *testing.T) {
 	for _, test := range tests {
 		for _, raw := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/raw=%v", test.version, raw), func(t *testing.T) {
-				input := []byte(fmt.Sprintf(`variant: openshift
+				input := fmt.Appendf(nil, `variant: openshift
 version: %s
 metadata:
   name: version-test
@@ -52,7 +52,7 @@ storage:
       mode: 0644
       contents:
         inline: hello
-`, test.version))
+`, test.version)
 				out, r, err := TranslateBytes(input, common.TranslateBytesOptions{Raw: raw})
 				if !assert.NoError(t, err) || !assert.Empty(t, r.Entries) {
 					return
@@ -150,8 +150,8 @@ metadata:
     machineconfiguration.openshift.io/role: worker
 ` + test.config
 				options := common.TranslateBytesOptions{Raw: raw}
-				before, beforeReport, beforeErr := TranslateBytes([]byte(fmt.Sprintf(input, "4.23.0-experimental")), options)
-				after, afterReport, afterErr := TranslateBytes([]byte(fmt.Sprintf(input, "5.1.0-experimental")), options)
+				before, beforeReport, beforeErr := TranslateBytes(fmt.Appendf(nil, input, "4.23.0-experimental"), options)
+				after, afterReport, afterErr := TranslateBytes(fmt.Appendf(nil, input, "5.1.0-experimental"), options)
 				assert.Equal(t, before, after)
 				assert.Equal(t, beforeReport, afterReport)
 				assert.Equal(t, beforeErr, afterErr)

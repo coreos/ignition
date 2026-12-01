@@ -2225,10 +2225,10 @@ func TestTranslateSSHAuthorizedKey(t *testing.T) {
 
 	sshKeyData := map[string][]byte{
 		sshKeyFileName:                   []byte(sshKey1),
-		sshKeyMultipleKeysFileName:       []byte(fmt.Sprintf("%s\n#comment\n\n\n%s\n", sshKey2, sshKey3)),
+		sshKeyMultipleKeysFileName:       fmt.Appendf(nil, "%s\n#comment\n\n\n%s\n", sshKey2, sshKey3),
 		sshKeyEmptyFileName:              []byte(""),
 		sshKeyBlankFileName:              []byte("\n\t"),
-		sshKeyWindowsLineEndingsFileName: []byte(fmt.Sprintf("%s\r\n#comment\r\n", sshKey1)),
+		sshKeyWindowsLineEndingsFileName: fmt.Appendf(nil, "%s\r\n#comment\r\n", sshKey1),
 	}
 
 	for fileName, contents := range sshKeyData {
