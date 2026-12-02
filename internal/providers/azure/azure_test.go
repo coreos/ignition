@@ -76,6 +76,18 @@ func TestIMDSUserdataURLHost(t *testing.T) {
 	}
 }
 
+func TestFetchFromAzureMetadataOffline(t *testing.T) {
+	fetcher := &resource.Fetcher{Offline: true}
+
+	gotConfig, gotReport, err := fetchFromAzureMetadata(fetcher)
+	if err != resource.ErrNeedNet {
+		t.Fatalf("expected ErrNeedNet, got %v", err)
+	}
+	if !reflect.DeepEqual(gotConfig, types.Config{}) || !reflect.DeepEqual(gotReport, report.Report{}) {
+		t.Fatalf("expected empty config and report when offline, got %+v and %+v", gotConfig, gotReport)
+	}
+}
+
 func TestFetchFromAzureMetadataUserData(t *testing.T) {
 	config := `{"ignition":{"version":"3.7.0-experimental"}}`
 	fetcher := newIMDSTestFetcher(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
