@@ -167,6 +167,30 @@ func TestFetchFromAzureMetadataEmptyUserData(t *testing.T) {
 	}
 }
 
+func TestFetchFromAzureMetadataFetchError(t *testing.T) {
+	fetcher := newIMDSTestFetcher(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+	}))
+
+	originalFetch := fetchFromOvfDevice
+	t.Cleanup(func() { fetchFromOvfDevice = originalFetch })
+	fetchFromOvfDevice = func(*resource.Fetcher, []string) (types.Config, report.Report, error) {
+		t.Error("unexpected OVF fallback for IMDS fetch failure")
+		return types.Config{}, report.Report{}, nil
+	}
+
+	gotConfig, gotReport, err := fetchFromAzureMetadata(fetcher)
+	if !errors.Is(err, resource.ErrFailed) {
+		t.Fatalf("expected resource fetch error, got %v", err)
+	}
+	if want := fmt.Sprintf("fetching to buffer: %v", resource.ErrFailed); err.Error() != want {
+		t.Errorf("expected error %q, got %q", want, err)
+	}
+	if !reflect.DeepEqual(gotConfig, types.Config{}) || !reflect.DeepEqual(gotReport, report.Report{}) {
+		t.Fatalf("expected empty config and report on fetch error, got %+v and %+v", gotConfig, gotReport)
+	}
+}
+
 func TestFetchFromAzureMetadataInvalidBase64(t *testing.T) {
 	config := `{"ignition":{"version":"3.7.0-experimental"}}`
 	tests := []struct {
