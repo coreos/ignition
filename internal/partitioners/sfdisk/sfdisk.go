@@ -171,7 +171,7 @@ func (op *Operation) readExistingPartitions() ([]partitioners.Partition, error) 
 	}
 
 	var partitions []partitioners.Partition
-	for _, line := range strings.Split(string(stdout), "\n") {
+	for line := range strings.SplitSeq(string(stdout), "\n") {
 		line = strings.TrimSpace(line)
 		// The table is always rewritten as GPT. Refuse to silently
 		// convert an existing non-GPT label (which would destroy it)
@@ -636,8 +636,8 @@ func (op *Operation) Commit() error {
 // last-lba correction is restricted to them.
 func (op *Operation) ParseOutput(sfdiskOutput string, partitionNumbers []int) (map[int]partitioners.Output, error) {
 	preamble := sfdiskOutput
-	if idx := strings.Index(sfdiskOutput, "Device"); idx >= 0 {
-		preamble = sfdiskOutput[:idx]
+	if before, _, ok := strings.Cut(sfdiskOutput, "Device"); ok {
+		preamble = before
 	}
 	lower := strings.ToLower(preamble)
 	if strings.Contains(lower, "failed") || strings.Contains(lower, "error") {
@@ -655,7 +655,7 @@ func (op *Operation) ParseOutput(sfdiskOutput string, partitionNumbers []int) (m
 	numRegex := regexp.MustCompile(`^(/\S+)`)
 	devNumRegex := regexp.MustCompile(`(\d+)$`)
 
-	for _, line := range strings.Split(sfdiskOutput, "\n") {
+	for line := range strings.SplitSeq(sfdiskOutput, "\n") {
 		line = strings.TrimSpace(line)
 		matches := partitionRegex.FindStringSubmatch(line)
 		if matches == nil {

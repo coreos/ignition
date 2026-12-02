@@ -17,6 +17,7 @@ package doc
 import (
 	"fmt"
 	"io"
+	"maps"
 	"reflect"
 	"strings"
 
@@ -112,9 +113,7 @@ func structFieldsByTag(typ reflect.Type) (map[string]reflect.StructField, error)
 			if err != nil {
 				return nil, err
 			}
-			for k, v := range sub {
-				ret[k] = v
-			}
+			maps.Copy(ret, sub)
 		} else {
 			tag, ok := field.Tag.Lookup("yaml")
 			if !ok {

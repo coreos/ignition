@@ -237,8 +237,8 @@ func Snake(in string) string {
 
 // Camel converts from snake_case to camelCase
 func Camel(in string) string {
-	if strings.HasSuffix(in, "_mib") {
-		in = strings.TrimSuffix(in, "_mib") + "MiB"
+	if before, ok := strings.CutSuffix(in, "_mib"); ok {
+		in = before + "MiB"
 	}
 	arr := []rune(in)
 	for i := range arr {
