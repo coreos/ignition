@@ -39,7 +39,15 @@ import (
 func newIMDSTestFetcher(t *testing.T, handler http.Handler) *resource.Fetcher {
 	t.Helper()
 
-	server := httptest.NewServer(handler)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if got := r.Header.Get("Metadata"); got != "true" {
+			t.Errorf("expected Metadata header %q, got %q", "true", got)
+		}
+		if got := r.URL.Path; got != "/metadata/instance/compute/userData" {
+			t.Errorf("unexpected IMDS request path: %q", got)
+		}
+		handler.ServeHTTP(w, r)
+	}))
 	t.Cleanup(server.Close)
 	serverURL, err := url.Parse(server.URL)
 	if err != nil {
@@ -60,6 +68,42 @@ func newIMDSTestFetcher(t *testing.T, handler http.Handler) *resource.Fetcher {
 		t.Fatal(err)
 	}
 	return fetcher
+}
+
+func TestIMDSUserdataURLHost(t *testing.T) {
+	if got := imdsUserdataURL.Host; got != "169.254.169.254" {
+		t.Errorf("expected IMDS host %q, got %q", "169.254.169.254", got)
+	}
+}
+
+func TestFetchFromAzureMetadataUserData(t *testing.T) {
+	config := `{"ignition":{"version":"3.7.0-experimental"}}`
+	fetcher := newIMDSTestFetcher(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if _, err := fmt.Fprint(w, base64.StdEncoding.EncodeToString([]byte(config))); err != nil {
+			t.Errorf("writing IMDS response: %v", err)
+		}
+	}))
+
+	originalFetch := fetchFromOvfDevice
+	t.Cleanup(func() { fetchFromOvfDevice = originalFetch })
+	fetchFromOvfDevice = func(*resource.Fetcher, []string) (types.Config, report.Report, error) {
+		t.Error("unexpected OVF fallback for valid IMDS userdata")
+		return types.Config{}, report.Report{}, nil
+	}
+
+	gotConfig, gotReport, err := fetchFromAzureMetadata(fetcher)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	wantConfig := types.Config{
+		Ignition: types.Ignition{Version: "3.7.0-experimental"},
+	}
+	if !reflect.DeepEqual(gotConfig, wantConfig) {
+		t.Fatalf("expected IMDS config %+v, got %+v", wantConfig, gotConfig)
+	}
+	if len(gotReport.Entries) != 0 {
+		t.Fatalf("expected empty report, got %+v", gotReport)
+	}
 }
 
 func TestFetchFromAzureMetadataEmptyUserData(t *testing.T) {
@@ -118,6 +162,46 @@ func TestFetchFromAzureMetadataEmptyUserData(t *testing.T) {
 			}
 			if !reflect.DeepEqual(gotReport, wantReport) {
 				t.Fatalf("expected OVF report %+v, got %+v", wantReport, gotReport)
+			}
+		})
+	}
+}
+
+func TestFetchFromAzureMetadataInvalidBase64(t *testing.T) {
+	config := `{"ignition":{"version":"3.7.0-experimental"}}`
+	tests := []struct {
+		name string
+		data string
+	}{
+		{name: "plain JSON", data: config},
+		{name: "invalid trailing data", data: base64.StdEncoding.EncodeToString([]byte(config)) + "!"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			fetcher := newIMDSTestFetcher(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if _, err := fmt.Fprint(w, tt.data); err != nil {
+					t.Errorf("writing IMDS response: %v", err)
+				}
+			}))
+
+			originalFetch := fetchFromOvfDevice
+			t.Cleanup(func() { fetchFromOvfDevice = originalFetch })
+			fetchFromOvfDevice = func(*resource.Fetcher, []string) (types.Config, report.Report, error) {
+				t.Error("unexpected OVF fallback for invalid base64 userdata")
+				return types.Config{}, report.Report{}, nil
+			}
+
+			gotConfig, gotReport, err := fetchFromAzureMetadata(fetcher)
+			var corruptInput base64.CorruptInputError
+			if !errors.As(err, &corruptInput) {
+				t.Fatalf("expected base64 decoding error, got %v", err)
+			}
+			if want := fmt.Sprintf("decoding userdata: %v", corruptInput); err.Error() != want {
+				t.Errorf("expected error %q, got %q", want, err)
+			}
+			if !reflect.DeepEqual(gotConfig, types.Config{}) || !reflect.DeepEqual(gotReport, report.Report{}) {
+				t.Fatalf("expected empty config and report on decoding error, got %+v and %+v", gotConfig, gotReport)
 			}
 		})
 	}
