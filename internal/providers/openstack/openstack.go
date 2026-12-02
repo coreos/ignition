@@ -218,7 +218,12 @@ func fetchUserdata(f *resource.Fetcher, userdataURL url.URL) ([]byte, error) {
 		RetryCodes: []int{http.StatusNotFound},
 	})
 	if err != nil {
-		return nil, err
+		// The instance metadata didn't show up before the fetch timeout, or
+		// can't be fetched at all. Failing here would leave the boot waiting
+		// for a config drive forever, so go by the 404 for the userdata and
+		// assume that there is no config specified.
+		f.Logger.Warning("instance metadata unavailable at %s, assuming that no config was provided: %v", metadataURL.String(), err)
+		return nil, nil
 	}
 
 	data, err = f.FetchToBuffer(userdataURL, resource.FetchOptions{})
