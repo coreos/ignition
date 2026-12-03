@@ -29,7 +29,9 @@ jobs:
       with:
         go-version: ${{ matrix.go-version }}
     - name: Check out repository
-      uses: actions/checkout@v6
+      uses: actions/checkout@v7
+      with:
+        persist-credentials: false
     - name: Build ignition-validate
       shell: bash
       run: go build -o ignition-validate github.com/coreos/ignition/v2/validate
@@ -38,3 +40,16 @@ jobs:
       run: |
         go test -timeout 60s -cover \
             $(go list ./config/... ./validate/...) --race
+
+  # SENTINEL JOB
+  # Require this name in branch protection instead of every
+  # matrix-expanded job name (e.g. "Test ignition-validate (1.26.x, macos-latest)").
+  required-checks:
+    name: required-checks (ignition-validate)
+    if: always()
+    needs: [test-validate]
+    runs-on: ubuntu-slim
+    steps:
+      - uses: bootc-dev/actions/required-checks@main
+        with:
+          needs: ${{ toJson(needs) }}
