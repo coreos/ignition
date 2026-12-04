@@ -83,7 +83,7 @@ SHARED = {
 }
 
 # Not consumed by the suite.
-SKIP_PATH_PREFIXES = ("docs/", ".github/", "ci/", "tests/tmt/", "butane/docs/",
+SKIP_PATH_PREFIXES = ("docs/", ".github/", "ci/", "tests/tmt/", "docs/butane/",
                       "dracut/", "systemd/", "grub2/", "examples/")
 SKIP_PACKAGES = {"internal/doc", "internal/util/tools/docs",
                  "internal/util/tools/release-notes", "internal/version"}

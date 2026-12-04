@@ -1,16 +1,18 @@
 ---
 has_children: true
-nav_order: 5
+nav_order: 1
 has_toc: false
+title: Ignition specifications
+parent: Configuration specifications
 ---
 
-# Configuration specifications
+# Ignition specifications
 
 Ignition configurations must conform to a specific version of the configuration
 specification schema, specified with the `ignition.version: X.Y.Z` field in the
 configuration.
 
-See the [Upgrading Configs](migrating-configs.md) page for instructions to
+See the [Upgrading Configs]({{ "/migrating-configs/" | relative_url }}) page for instructions to
 update a configuration to the latest specification.
 
 ## Stable specification versions
@@ -19,13 +21,13 @@ We recommend that you always use the latest **stable** specification to benefit
 from new features and bug fixes. The following **stable** specification
 versions are currently supported in Ignition:
 
-- [v3.6.0](configuration-v3_6.md)
-- [v3.5.0](configuration-v3_5.md)
-- [v3.4.0](configuration-v3_4.md)
-- [v3.3.0](configuration-v3_3.md)
-- [v3.2.0](configuration-v3_2.md)
-- [v3.1.0](configuration-v3_1.md)
-- [v3.0.0](configuration-v3_0.md)
+- [v3.6.0]({{ "/configuration-v3_6/" | relative_url }})
+- [v3.5.0]({{ "/configuration-v3_5/" | relative_url }})
+- [v3.4.0]({{ "/configuration-v3_4/" | relative_url }})
+- [v3.3.0]({{ "/configuration-v3_3/" | relative_url }})
+- [v3.2.0]({{ "/configuration-v3_2/" | relative_url }})
+- [v3.1.0]({{ "/configuration-v3_1/" | relative_url }})
+- [v3.0.0]({{ "/configuration-v3_0/" | relative_url }})
 
 ## Experimental specification versions
 
@@ -34,16 +36,11 @@ and testing** as it is subject to change **without warning or announcement**.
 The following **experimental** specification version is currently available in
 Ignition:
 
-- [v3.7.0-experimental](configuration-v3_7_experimental.md)
+- [v3.7.0-experimental]({{ "/configuration-v3_7_experimental/" | relative_url }})
 
 ## Butane configuration specifications
 
-Ignition also accepts Butane YAML configs, transpiling them automatically at
-boot (Ignition 2.27.0 and later). Each Butane variant/version targets a
-specific Ignition spec version. For Butane config specifications and the
-Ignition spec versions they target, see the
-[Butane specs](https://github.com/coreos/ignition/blob/main/butane/docs/specs.md)
-page.
+Each Butane variant/version targets a specific Ignition spec version. For Butane config specifications and the Ignition spec versions they target, see [Butane specs]({{ "/butane/specs/" | relative_url }}).
 
 ## Legacy spec 2.x configuration specifications
 

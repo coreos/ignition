@@ -1,5 +1,5 @@
 ---
-nav_order: 11
+nav_order: 6
 ---
 
 # Development
@@ -20,7 +20,7 @@ sudo dnf install libblkid-devel
 
 ## Development notes
 
-See also the [Ignition rationale](rationale.md).
+See also the [Ignition rationale](https://coreos.github.io/ignition/rationale/).
 
 ### Code structure
 
@@ -28,7 +28,7 @@ The [frontend](https://github.com/coreos/ignition/tree/main/config) handles conf
 
 ### Adding functionality
 
-New config directives should only be added if the desired behavior cannot reasonably be achieved with existing directives.  User-friendly wrappers for existing syntax ("sugar") should be handled by [Butane](https://coreos.github.io/butane/).
+New config directives should only be added if the desired behavior cannot reasonably be achieved with existing directives.  User-friendly wrappers for existing syntax ("sugar") should be handled by [Butane](https://coreos.github.io/ignition/butane/).
 
 New behavior should only be added in the current experimental spec.  If new functionality is backported to older specs, and a config using an older spec comes to depend on that functionality, then it won't be obvious that the config will not work on all Ignition versions supporting that spec.  It's not always possible to follow this restriction, since the backend doesn't know what config version the user specified.  Where possible, use config validation to prevent the backend from seeing config directives that a spec version doesn't support (for example, values of the filesystem `format` field).
 
@@ -39,6 +39,65 @@ When reprovisioning an existing node, the config may want to reuse existing disk
 Ignition specs should not include distro-specific functionality such as package management.  Features may require support from the distro (for example, setting kernel arguments), but such features should be broadly applicable.  Distro-specific options such as support for SELinux, or paths to external binaries, can be configured at build time in the [`distro`](https://github.com/coreos/ignition/blob/main/internal/distro/distro.go) package.  Distro-specific glue (e.g. support for reformatting the root filesystem) should be implemented outside the Ignition codebase, in Dracut modules that run between Ignition stages (see below).
 
 Ideally, functionality should not be added to an experimental spec in the same Ignition release that the spec is stabilized.  Doing so prevents users from trying out the functionality before we commit to maintaining it.
+
+### Butane
+
+Butane lives in the [`butane/`](https://github.com/coreos/ignition/tree/main/butane) directory.
+
+### Project layout
+
+Internally, Butane has a versioned `base` component which contains support for
+a particular Ignition spec version, plus distro-independent sugar. New base
+functionality is added only to the experimental base package. Eventually the
+experimental base package is stabilized and a new experimental package
+created. The base component is versioned independently of any particular
+distro, and its versions are not exposed to the user. Client code should
+not need to import anything from `base`.
+
+Each config variant/version pair corresponds to a `config` package, which
+derives either from a `base` package or from another `config` package. New
+functionality is similarly added only to an experimental config version,
+which is eventually stabilized and a new experimental version created.
+(This will often happen when the underlying package is stabilized.) A
+`config` package can contain sugar or validation logic specific to a distro
+(for example, additional properties for configuring etcd).
+
+Packages outside the Butane repository can implement additional config versions
+by deriving from a `base` or `config` package and registering their
+variant/version pair with `config`.
+
+- `config/` &mdash;
+  Top-level `TranslateBytes()` function that determines which config version
+  to parse and emit. Clients should typically use this to translate configs.
+
+- `config/common/` &mdash;
+  Common definitions for all spec versions, including translate options
+  structs and error definitions.
+
+- `config/*/vX_Y/` &mdash;
+  User facing definitions of the spec. Each is derived from another config
+  package or from a base package. Each one defines its own translate
+  functions to be registered in the `config` package. Clients can use
+  these directly if they want to translate a specific spec version.
+
+- `config/util/` &mdash;
+  Utility code for implementing config packages, including the
+  (un)marshaling helpers. Clients don't need to import this unless they're
+  implementing an out-of-tree config version.
+
+- `base/` &mdash;
+  Distro-agnostic code targeting individual Ignition spec versions. Clients
+  don't need to import this unless they're implementing an out-of-tree
+  config version.
+
+- `internal/` &mdash;
+  `main`, non-exported code.
+
+### Adding sugar
+
+Sugar implementations should generally translate the sugar into a fresh Ignition config struct, then use Ignition config merging to merge that struct with the user's config.  The desugared struct should be the merge parent and the user's config the child, allowing the user to override field values produced by desugaring.
+
+This approach may not always be suitable, since Ignition's config merging isn't always expressive enough.  In that case, it may be necessary to directly modify the user's Ignition config struct.
 
 ### Modifying existing functionality
 
@@ -186,7 +245,7 @@ Create a new [release checklist](https://github.com/coreos/ignition/issues/new?l
 
 ## The build process
 
-Note that the `build` script included in this repository is a convenience script only and not used for the actual release binaries. Those are built using an `ignition.spec` maintained in [Fedora rpms/ignition](https://src.fedoraproject.org/rpms/ignition). (The `ignition-validate` [container](https://quay.io/repository/coreos/ignition-validate) is built by the `build_for_container` script, which is not further described here.)
+Note that the `build` script included in this repository is a convenience script only and not used for the actual release binaries. Those are built using an `ignition.spec` maintained in [Fedora rpms/ignition](https://src.fedoraproject.org/rpms/ignition), where Butane is built as a subpackage. (The `ignition-validate` [container](https://quay.io/repository/coreos/ignition-validate) is built by the `build_for_container` script, which is not further described here.)
 This build process uses the [go-rpm-macros](https://pagure.io/go-rpm-macros) to set up the Go build environment and is subject to the [Golang Packaging Guidelines](https://docs.fedoraproject.org/en-US/packaging-guidelines/Golang/).
 
 Consult the [Package Maintenance Guide](https://docs.fedoraproject.org/en-US/package-maintainers/Package_Maintenance_Guide/) and the [Pull Requests Guide](https://docs.fedoraproject.org/en-US/ci/pull-requests/) if you want to contribute to the build process.
