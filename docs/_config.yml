@@ -3,8 +3,8 @@
 # To test documentation changes locally or using GitHub Pages, see:
 # https://github.com/coreos/fedora-coreos-tracker/blob/main/docs/testing-project-documentation-changes.md
 
-title: Ignition and Butane
-description: Documentation for Ignition and Butane
+title: Ignition
+description: Ignition documentation
 baseurl: "/ignition"
 url: "https://coreos.github.io"
 permalink: /:title/
@@ -17,20 +17,8 @@ kramdown:
 remote_theme: just-the-docs/just-the-docs@v0.12.0
 plugins:
   - jekyll-remote-theme
-  - jekyll-redirect-from
-
-# Butane docs live in docs/butane and keep their published /butane/ URLs.
-defaults:
-  - scope:
-      path: "butane"
-    values:
-      permalink: /butane/:basename/
 
 color_scheme: coreos
-
-# Render ```mermaid fences (used by the Ignition flow page) client-side.
-mermaid:
-  version: "10.9.1"
 
 # Aux links for the upper right navigation
 aux_links:
