@@ -3,8 +3,8 @@
 # To test documentation changes locally or using GitHub Pages, see:
 # https://github.com/coreos/fedora-coreos-tracker/blob/main/docs/testing-project-documentation-changes.md
 
-title: Ignition
-description: Ignition documentation
+title: Ignition and Butane
+description: Documentation for Ignition and Butane
 baseurl: "/ignition"
 url: "https://coreos.github.io"
 permalink: /:title/
