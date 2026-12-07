@@ -31,7 +31,7 @@ var (
 	ErrInvalidGeneratedConfig = errors.New("config generated was invalid")
 
 	// deprecated variant/version
-	ErrRhcosVariantUnsupported = errors.New("rhcos variant has been removed; use openshift variant instead: https://coreos.github.io/butane/upgrading-openshift/")
+	ErrRhcosVariantUnsupported = errors.New("rhcos variant has been removed; use openshift variant instead: https://coreos.github.io/ignition/butane/upgrading-openshift/")
 
 	// resources and trees
 	ErrTooManyResourceSources = errors.New("only one of the following can be set: inline, local, source")
