@@ -64,6 +64,9 @@ type HttpClient struct {
 
 	transport *http.Transport
 	cas       map[string][]byte
+	// configuredCAs references the certificates added to RootCAs from the config,
+	// they are used when calling trustee-attester.
+	configuredCAs []*x509.Certificate
 }
 
 func (f *Fetcher) UpdateHttpTimeoutsAndCAs(timeouts types.Timeouts, cas []types.Resource, proxy types.Proxy) error {
@@ -106,38 +109,46 @@ func (f *Fetcher) UpdateHttpTimeoutsAndCAs(timeouts types.Timeouts, cas []types.
 		return err
 	}
 
+	var configuredCAs []*x509.Certificate
 	for _, ca := range cas {
 		cablob, err := f.getCABlob(ca)
 		if err != nil {
 			return err
 		}
-		if err := f.parseCABundle(cablob, ca, pool); err != nil {
+		certs, err := f.parseCABundle(cablob, ca)
+		if err != nil {
 			f.Logger.Err("Unable to parse CA bundle: %s", err)
 			return err
 		}
+		configuredCAs = append(configuredCAs, certs...)
+	}
+	for _, cert := range configuredCAs {
+		pool.AddCert(cert)
 	}
 	f.client.transport.TLSClientConfig = &tls.Config{RootCAs: pool}
+	f.client.configuredCAs = configuredCAs
 	return nil
 }
 
 // parseCABundle parses a CA bundle which includes multiple CAs.
-func (f *Fetcher) parseCABundle(cablob []byte, ca types.Resource, pool *x509.CertPool) error {
+func (f *Fetcher) parseCABundle(cablob []byte, ca types.Resource) ([]*x509.Certificate, error) {
+	var certs []*x509.Certificate
 	for len(cablob) > 0 {
 		block, rest := pem.Decode(cablob)
 		if block == nil {
 			f.Logger.Err("Unable to decode CA (%v)", ca.Source)
-			return ErrPEMDecodeFailed
+			return nil, ErrPEMDecodeFailed
 		}
 		cert, err := x509.ParseCertificate(block.Bytes)
 		if err != nil {
 			f.Logger.Err("Unable to parse CA (%v): %s", ca.Source, err)
-			return err
+			return nil, err
 		}
 		f.Logger.Info("Adding %q to list of CAs", cert.Subject.CommonName)
-		pool.AddCert(cert)
+		certs = append(certs, cert)
 		cablob = rest
 	}
-	return nil
+	return certs, nil
 }
 
 func (f *Fetcher) getCABlob(ca types.Resource) ([]byte, error) {
