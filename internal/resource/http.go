@@ -268,13 +268,13 @@ func defaultHTTPClient() (*http.Client, error) {
 
 	transport := http.Transport{
 		ResponseHeaderTimeout: time.Duration(defaultHttpResponseHeaderTimeout) * time.Second,
-		Dial: (&net.Dialer{
+		DialContext: (&net.Dialer{
 			Timeout:   30 * time.Second,
 			KeepAlive: 30 * time.Second,
 			Resolver: &net.Resolver{
 				PreferGo: true,
 			},
-		}).Dial,
+		}).DialContext,
 		TLSClientConfig:     &tlsConfig,
 		TLSHandshakeTimeout: 10 * time.Second,
 	}
