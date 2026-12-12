@@ -18,7 +18,10 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"crypto/x509"
+	"encoding/base64"
 	"encoding/hex"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"hash"
@@ -28,6 +31,7 @@ import (
 	"net/netip"
 	"net/url"
 	"os"
+	"os/exec"
 	"strings"
 	"sync"
 	"syscall"
@@ -183,6 +187,8 @@ func (f *Fetcher) FetchToBuffer(u url.URL, opts FetchOptions) ([]byte, error) {
 		return buf.Bytes(), err
 	case "gs":
 		err = f.fetchFromGCS(u, dest, opts)
+	case "trustee":
+		err = f.fetchFromTrustee(u, dest, opts)
 	case "":
 		return nil, nil
 	default:
@@ -251,6 +257,8 @@ func (f *Fetcher) Fetch(u url.URL, dest *os.File, opts FetchOptions) error {
 		return f.fetchFromS3(u, dest, opts)
 	case "gs":
 		return f.fetchFromGCS(u, dest, opts)
+	case "trustee":
+		return f.fetchFromTrustee(u, dest, opts)
 	case "":
 		return nil
 	default:
@@ -652,6 +660,65 @@ func (f *Fetcher) fetchFromAzureBlob(u url.URL, dest io.Writer, opts FetchOption
 	}
 
 	return nil
+}
+
+// fetchFromTrustee uses trustee-attester to fetch and decrypt a KBS resource or proxy response.
+func (f *Fetcher) fetchFromTrustee(u url.URL, dest io.Writer, opts FetchOptions) error {
+	if u.Hostname() == "" || u.User != nil {
+		return errors.New("expected a Trustee URL with a KBS host and no user info")
+	}
+	path := strings.TrimPrefix(u.EscapedPath(), "/")
+	scheme := "kbs"
+	if first, rest, _ := strings.Cut(path, "/"); first == "proxy" {
+		scheme = "kbs+proxy"
+		path = rest
+	}
+	if path == "" || strings.HasPrefix(path, "/") {
+		return errors.New("expected a Trustee resource path or proxy service name")
+	}
+	resourceURI := scheme + ":///" + path
+	if u.ForceQuery || u.RawQuery != "" {
+		resourceURI += "?" + u.RawQuery
+	}
+
+	kbs := url.URL{Scheme: "https", Host: u.Host}
+	ctx := context.Background()
+	if f.client != nil && f.client.timeout > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, f.client.timeout)
+		defer cancel()
+	}
+	output, err := f.trusteeGetResource(ctx, kbs.String(), resourceURI)
+	if err != nil {
+		return fmt.Errorf("running trustee-attester get-resource: %w", err)
+	}
+	decoded := base64.NewDecoder(base64.StdEncoding, bytes.NewReader(output))
+	return f.decompressCopyHashAndVerify(dest, decoded, opts)
+}
+
+func (f *Fetcher) trusteeGetResource(ctx context.Context, kbs, resourceURI string) ([]byte, error) {
+	var cas []*x509.Certificate
+	if f.client != nil {
+		cas = f.client.configuredCAs
+	}
+	for {
+		cmd := exec.CommandContext(ctx, "trustee-attester", "--url", kbs)
+		if len(cas) > 0 {
+			// --cert-file accepts a single PEM certificate.
+			cmd.Args = append(cmd.Args, "--cert-file", "/dev/stdin")
+			cmd.Stdin = bytes.NewReader(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: cas[0].Raw}))
+			cas = cas[1:]
+		}
+		cmd.Args = append(cmd.Args, "get-resource", "--path", resourceURI)
+		out, err := cmd.Output()
+		var exitErr *exec.ExitError
+		if !errors.As(err, &exitErr) || !bytes.Contains(exitErr.Stderr, []byte("certificate verify failed")) {
+			return out, err
+		}
+		if len(cas) == 0 {
+			return nil, fmt.Errorf("KBS TLS certificate verification failed: %w", err)
+		}
+	}
 }
 
 // uncompress will wrap the given io.Reader in a decompresser specified in the

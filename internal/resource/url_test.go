@@ -18,19 +18,25 @@ import (
 	"bytes"
 	"compress/gzip"
 	"crypto/sha512"
+	"encoding/base64"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"reflect"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/vincent-petithory/dataurl"
 	"golang.org/x/oauth2"
 
 	"github.com/coreos/ignition/v2/config/shared/errors"
+	"github.com/coreos/ignition/v2/config/v3_7_experimental/types"
 	"github.com/coreos/ignition/v2/internal/log"
 	"github.com/coreos/ignition/v2/internal/util"
+	"github.com/coreos/ignition/v2/tests/fixtures"
 )
 
 func TestDataUrl(t *testing.T) {
@@ -192,6 +198,11 @@ func TestFetchOffline(t *testing.T) {
 			in: in{
 				url: "tftp://127.0.0.1/tftp",
 			},
+			out: out{err: ErrNeedNet},
+		},
+		// An offline Trustee fetch reports that it needs networking.
+		{
+			in:  in{url: "trustee://127.0.0.1:18080/proxy/config/node.ign"},
 			out: out{err: ErrNeedNet},
 		},
 		// s3 url
@@ -399,6 +410,116 @@ func TestParseAzureStorageUrl(t *testing.T) {
 		assert.Equal(t, test.file, file, "#%d: bad file", i)
 	}
 
+}
+
+func TestFetchFromTrustee(t *testing.T) {
+	const kbsHost = "127.0.0.1:18080"
+	const config = `{"ignition":{"version":"3.6.0"}}`
+	// Check the attester arguments and return base64 just like get-resource.
+	const attester = `#!/bin/sh
+[ "$1" = --url ] && [ "$2" = "$KBS_URL" ] || exit 2
+shift 2
+if [ -n "$KBS_CA" ]; then
+    [ "$1" = --cert-file ] || exit 2
+    if [ "$(cat "$2")" != "$KBS_CA" ]; then
+        echo 'certificate verify failed' >&2
+        exit 1
+    fi
+    shift 2
+fi
+[ "$#" = 3 ] && [ "$1" = get-resource ] && [ "$2" = --path ] && [ "$3" = "$RESOURCE_URI" ] || exit 2
+printf '%s\n' "$ATTESTER_OUTPUT"
+exit "$ATTESTER_STATUS"
+`
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "trustee-attester"), []byte(attester), 0755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
+	t.Setenv("KBS_CA", "")
+	t.Setenv("KBS_URL", "https://"+kbsHost)
+	t.Setenv("RESOURCE_URI", "kbs:///default/ignition/node")
+	t.Setenv("ATTESTER_OUTPUT", base64.StdEncoding.EncodeToString([]byte(config)))
+	t.Setenv("ATTESTER_STATUS", "0")
+	logger := log.New(true)
+	f := Fetcher{Logger: &logger}
+	resourceURL := url.URL{Scheme: "trustee", Host: kbsHost, Path: "/default/ignition/node"}
+
+	// A repository/type/tag path selects the config stored in KBS.
+	t.Run("stored resource", func(t *testing.T) {
+		data, err := f.FetchToBuffer(resourceURL, FetchOptions{})
+		assert.NoError(t, err)
+		assert.Equal(t, config, string(data))
+	})
+	// The attester receives one PEM at a time, including the second CA in a bundle.
+	t.Run("configured CAs", func(t *testing.T) {
+		f := Fetcher{Logger: &logger}
+		t.Setenv("KBS_CA", string(fixtures.PublicKey2))
+		source := dataurl.EncodeBytes(fixtures.PublicKey)
+		cas := []types.Resource{{Source: &source}}
+		if err := f.UpdateHttpTimeoutsAndCAs(types.Timeouts{}, cas, types.Proxy{}); err != nil {
+			t.Fatal(err)
+		}
+		_, err := f.FetchToBuffer(resourceURL, FetchOptions{})
+		assert.ErrorContains(t, err, "KBS TLS certificate verification failed")
+
+		source = dataurl.EncodeBytes(fixtures.CABundle)
+		if err := f.UpdateHttpTimeoutsAndCAs(types.Timeouts{}, cas, types.Proxy{}); err != nil {
+			t.Fatal(err)
+		}
+		data, err := f.FetchToBuffer(resourceURL, FetchOptions{})
+		assert.NoError(t, err)
+		assert.Equal(t, config, string(data))
+	})
+	// The reserved proxy prefix requires an upstream service name.
+	t.Run("missing proxy service", func(t *testing.T) {
+		u := resourceURL
+		u.Path = "/proxy"
+		_, err := f.FetchToBuffer(u, FetchOptions{})
+		assert.ErrorContains(t, err, "expected a Trustee resource path or proxy service name")
+	})
+	// The proxy URI preserves escapes and the query. Fetch decompresses the decoded file.
+	t.Run("proxy", func(t *testing.T) {
+		u, err := url.Parse("trustee://" + kbsHost + "/proxy/config-service/node%2Fconfig.ign?version=1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("RESOURCE_URI", "kbs+proxy:///config-service/node%2Fconfig.ign?version=1")
+		var compressed bytes.Buffer
+		w := gzip.NewWriter(&compressed)
+		_, err = w.Write([]byte(config))
+		assert.NoError(t, err)
+		assert.NoError(t, w.Close())
+		t.Setenv("ATTESTER_OUTPUT", base64.StdEncoding.EncodeToString(compressed.Bytes()))
+		file, err := os.CreateTemp(t.TempDir(), "config")
+		if err != nil {
+			t.Fatal(err)
+		}
+		sum := sha512.Sum512([]byte(config))
+		assert.NoError(t, f.Fetch(*u, file, FetchOptions{Compression: "gzip", Hash: sha512.New(), ExpectedSum: sum[:]}))
+		assert.NoError(t, file.Close())
+		data, err := os.ReadFile(file.Name())
+		assert.NoError(t, err)
+		assert.Equal(t, config, string(data))
+	})
+	for _, test := range []struct {
+		name   string
+		status string
+		output string
+		want   string
+	}{
+		// A nonzero exit from trustee-attester fails the fetch.
+		{"attester failure", "1", "", "running trustee-attester get-resource: exit status 1"},
+		// The attester output must decode as base64.
+		{"bad base64", "0", "%%%%", "illegal base64 data"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Setenv("ATTESTER_STATUS", test.status)
+			t.Setenv("ATTESTER_OUTPUT", test.output)
+			_, err := f.FetchToBuffer(resourceURL, FetchOptions{})
+			assert.ErrorContains(t, err, test.want)
+		})
+	}
 }
 
 func TestGCSURLConstruction(t *testing.T) {
