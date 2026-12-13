@@ -248,3 +248,27 @@ func TestParse(t *testing.T) {
 		assert.Equal(t, test.out.config, config, "#%d: bad config, report: %+v", i, report)
 	}
 }
+
+// ignition.oci is the only place a registry may be marked insecure; check the
+// JSON path and that the insecure opt-in is a warning, not an error.
+func TestParseOCIRegistries(t *testing.T) {
+	config, rpt, err := Parse([]byte(`{
+		"ignition": {
+			"version": "3.7.0-experimental",
+			"oci": {
+				"registries": [
+					{"host": "registry.example.com"},
+					{"host": "localhost:5000", "insecure": true}
+				]
+			}
+		}
+	}`))
+	if !assert.NoError(t, err) {
+		t.FailNow()
+	}
+	assert.False(t, rpt.IsFatal())
+	assert.Len(t, rpt.Entries, 1, "only the insecure opt-in should be reported: %v", rpt)
+	assert.Len(t, config.Ignition.Oci.Registries, 2)
+	assert.Equal(t, "registry.example.com", config.Ignition.Oci.Registries[0].Host)
+	assert.Equal(t, "localhost:5000", config.Ignition.Oci.Registries[1].Host)
+}

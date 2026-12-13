@@ -53,6 +53,7 @@ func (f *ConfigFetcher) RenderConfig(cfg types.Config) (types.Config, error) {
 
 		// Replace the HTTP client in the fetcher to be configured with the
 		// timeouts of the new config
+		f.Fetcher.UpdateOCIConfig(newCfg.Ignition.Oci)
 		err = f.Fetcher.UpdateHttpTimeoutsAndCAs(newCfg.Ignition.Timeouts, newCfg.Ignition.Security.TLS.CertificateAuthorities, newCfg.Ignition.Proxy)
 		if err != nil {
 			return types.Config{}, err
@@ -72,6 +73,7 @@ func (f *ConfigFetcher) RenderConfig(cfg types.Config) (types.Config, error) {
 		// been rendered, so we can use the new config's timeouts and CAs when
 		// fetching more configs.
 		cfgForFetcherSettings := latest.Merge(mergedCfg, newCfg)
+		f.Fetcher.UpdateOCIConfig(cfgForFetcherSettings.Ignition.Oci)
 		err = f.Fetcher.UpdateHttpTimeoutsAndCAs(cfgForFetcherSettings.Ignition.Timeouts, cfgForFetcherSettings.Ignition.Security.TLS.CertificateAuthorities, cfgForFetcherSettings.Ignition.Proxy)
 		if err != nil {
 			return types.Config{}, err
@@ -83,6 +85,11 @@ func (f *ConfigFetcher) RenderConfig(cfg types.Config) (types.Config, error) {
 		}
 
 		mergedCfg = latest.Merge(mergedCfg, newCfg)
+		// Rendering the child may have replaced the fetcher's registry
+		// settings with the child's own (or cleared them, if the child
+		// omitted the field). Restore the accumulated settings so the next
+		// sibling is fetched with the parent's registries.
+		f.Fetcher.UpdateOCIConfig(mergedCfg.Ignition.Oci)
 	}
 	return mergedCfg, nil
 }

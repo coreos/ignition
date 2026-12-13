@@ -66,6 +66,22 @@ func TestParseCmdlineURL(t *testing.T) {
 	}
 }
 
+func TestParseCmdlineOCIURL(t *testing.T) {
+	ociURL := "oci://ghcr.io/org/config:v1@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	cmdlinePath := writeCmdline(t, "ignition.config.url="+ociURL+" console=tty0")
+	logger := newTestLogger(t)
+	opts, err := parseCmdline(logger, cmdlinePath)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if opts.Url == nil || opts.Url.String() != ociURL {
+		t.Errorf("expected URL %q, got %v", ociURL, opts.Url)
+	}
+	if opts.Url.Scheme != "oci" {
+		t.Errorf("expected scheme %q, got %q", "oci", opts.Url.Scheme)
+	}
+}
+
 func TestParseCmdlineDeviceAndPath(t *testing.T) {
 	cmdlinePath := writeCmdline(t, "ignition.config.device=CONFIG ignition.config.path=/ignition/config.ign")
 	logger := newTestLogger(t)

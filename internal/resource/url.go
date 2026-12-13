@@ -116,6 +116,15 @@ type Fetcher struct {
 	// network"-related errors to ErrNeedNet. That way, distro integrators
 	// could distinguish between "partial" and full network bring-up.
 	Offline bool
+
+	// ociInsecureRegistries tracks registry hosts (lowercased) configured to
+	// use plaintext HTTP instead of HTTPS.
+	ociInsecureRegistries map[string]bool
+
+	// oci caches manifests and bearer tokens for the lifetime of the
+	// process. It is held by pointer so that copies of the Fetcher (stages
+	// receive one) share it.
+	oci *ociCache
 }
 
 type FetchOptions struct {
@@ -183,6 +192,8 @@ func (f *Fetcher) FetchToBuffer(u url.URL, opts FetchOptions) ([]byte, error) {
 		return buf.Bytes(), err
 	case "gs":
 		err = f.fetchFromGCS(u, dest, opts)
+	case "oci":
+		err = f.fetchFromOCI(u, dest, opts)
 	case "":
 		return nil, nil
 	default:
@@ -251,6 +262,8 @@ func (f *Fetcher) Fetch(u url.URL, dest *os.File, opts FetchOptions) error {
 		return f.fetchFromS3(u, dest, opts)
 	case "gs":
 		return f.fetchFromGCS(u, dest, opts)
+	case "oci":
+		return f.fetchFromOCI(u, dest, opts)
 	case "":
 		return nil
 	default:

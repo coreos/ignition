@@ -70,6 +70,8 @@ func validateURL(s string) error {
 			return err
 		}
 		return nil
+	case "oci":
+		return validateOCIURL(u)
 	default:
 		return errors.ErrInvalidScheme
 	}
