@@ -76,6 +76,29 @@ func (server *HTTPServer) CABundle(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(fixtures.CABundle)
 }
 
+func (server *HTTPServer) OCIContentsManifest(w http.ResponseWriter, r *http.Request) {
+	manifest := fmt.Sprintf(`{
+	"schemaVersion": 2,
+	"mediaType": "application/vnd.oci.image.manifest.v1+json",
+	"layers": [{
+		"mediaType": "application/octet-stream",
+		"digest": "sha256:%s",
+		"size": %d
+	}]
+}`, ContentsHashForSHA256, len(servedContents))
+	w.Header().Set("Content-Type", "application/vnd.oci.image.manifest.v1+json")
+	_, _ = w.Write([]byte(manifest))
+}
+
+func (server *HTTPServer) OCIContentsBlob(w http.ResponseWriter, r *http.Request) {
+	expected := "/v2/ignition/contents/blobs/sha256:" + ContentsHashForSHA256
+	if r.URL.Path != expected {
+		w.WriteHeader(http.StatusNotFound)
+		return
+	}
+	_, _ = w.Write(servedContents)
+}
+
 func compress(contents []byte) []byte {
 	var buf bytes.Buffer
 	w := gzip.NewWriter(&buf)
@@ -265,6 +288,8 @@ func (server *HTTPServer) Start() {
 	http.HandleFunc("/config_headers_redirected", server.ConfigRedirected)
 	http.HandleFunc("/config_headers_overwrite", server.ConfigHeadersOverwrite)
 	http.HandleFunc("/caBundle", server.CABundle)
+	http.HandleFunc("/v2/ignition/contents/manifests/", server.OCIContentsManifest)
+	http.HandleFunc("/v2/ignition/contents/blobs/", server.OCIContentsBlob)
 	s := &http.Server{Addr: ":8080"}
 	go func() {
 		_ = s.ListenAndServe()
