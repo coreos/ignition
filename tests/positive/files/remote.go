@@ -29,6 +29,7 @@ func init() {
 	register.Register(register.PositiveTest, CreateFileFromRemoteContentsHTTPUsingHeadersWithRedirect())
 	register.Register(register.PositiveTest, CreateFileFromRemoteContentsHTTPUsingOverwrittenHeaders())
 	register.Register(register.PositiveTest, CreateFileFromRemoteContentsTFTP())
+	register.Register(register.PositiveTest, CreateFileFromRemoteContentsOCIInsecure())
 }
 
 func CreateFileFromRemoteContentsHTTP() types.Test {
@@ -243,6 +244,49 @@ func CreateFileFromRemoteContentsTFTP() types.Test {
 		},
 	})
 	configMinVersion := "3.0.0"
+
+	return types.Test{
+		Name:             name,
+		In:               in,
+		Out:              out,
+		Config:           config,
+		ConfigMinVersion: configMinVersion,
+	}
+}
+
+func CreateFileFromRemoteContentsOCIInsecure() types.Test {
+	name := "files.create.oci.insecure"
+	in := types.GetBaseDisk()
+	out := types.GetBaseDisk()
+	config := `{
+	  "ignition": {
+	    "version": "$version",
+	    "oci": {
+	      "registries": [{
+	        "host": "127.0.0.1:8080",
+	        "insecure": true
+	      }]
+	    }
+	  },
+	  "storage": {
+	    "files": [{
+	      "path": "/foo/bar",
+	      "contents": {
+	        "source": "oci://127.0.0.1:8080/ignition/contents:v1"
+	      }
+	    }]
+	  }
+	}`
+	out[0].Partitions.AddFiles("ROOT", []types.File{
+		{
+			Node: types.Node{
+				Name:      "bar",
+				Directory: "foo",
+			},
+			Contents: "asdf\nfdsa",
+		},
+	})
+	configMinVersion := "3.7.0-experimental"
 
 	return types.Test{
 		Name:             name,
