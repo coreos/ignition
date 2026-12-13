@@ -206,6 +206,7 @@ func (e *Engine) acquireCachedConfig() (cfg types.Config, err error) {
 	}
 	// Create an http client and fetcher with the timeouts from the cached
 	// config
+	e.Fetcher.UpdateOCIConfig(cfg.Ignition.Oci)
 	err = e.Fetcher.UpdateHttpTimeoutsAndCAs(cfg.Ignition.Timeouts, cfg.Ignition.Security.TLS.CertificateAuthorities, cfg.Ignition.Proxy)
 	if err != nil {
 		e.Logger.Crit("failed to update timeouts and CAs for fetcher: %v", err)
@@ -221,6 +222,7 @@ func (e *Engine) acquireProviderConfig() (cfg types.Config, err error) {
 	// since we don't have a config with timeout values we can use
 	timeout := int(e.FetchTimeout.Seconds())
 	emptyProxy := types.Proxy{}
+	e.Fetcher.UpdateOCIConfig(types.Oci{})
 	err = e.Fetcher.UpdateHttpTimeoutsAndCAs(types.Timeouts{HTTPTotal: &timeout}, nil, emptyProxy)
 	if err != nil {
 		e.Logger.Crit("failed to update timeouts and CAs for fetcher: %v", err)
@@ -244,6 +246,7 @@ func (e *Engine) acquireProviderConfig() (cfg types.Config, err error) {
 
 	// Update the http client to use the timeouts and CAs from the newly fetched
 	// config
+	e.Fetcher.UpdateOCIConfig(cfg.Ignition.Oci)
 	err = e.Fetcher.UpdateHttpTimeoutsAndCAs(cfg.Ignition.Timeouts, cfg.Ignition.Security.TLS.CertificateAuthorities, cfg.Ignition.Proxy)
 	if err != nil {
 		e.Logger.Crit("failed to update timeouts and CAs for fetcher: %v", err)
@@ -317,6 +320,7 @@ func (e *Engine) fetchProviderConfig() (types.Config, error) {
 
 	// Replace the HTTP client in the fetcher to be configured with the
 	// timeouts of the config
+	e.Fetcher.UpdateOCIConfig(cfg.Ignition.Oci)
 	err = e.Fetcher.UpdateHttpTimeoutsAndCAs(cfg.Ignition.Timeouts, cfg.Ignition.Security.TLS.CertificateAuthorities, cfg.Ignition.Proxy)
 	if err != nil {
 		return types.Config{}, err

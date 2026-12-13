@@ -84,6 +84,7 @@ type HTTPHeaders []HTTPHeader
 
 type Ignition struct {
 	Config   IgnitionConfig `json:"config,omitempty"`
+	Oci      Oci            `json:"oci,omitempty"`
 	Proxy    Proxy          `json:"proxy,omitempty"`
 	Security Security       `json:"security,omitempty"`
 	Timeouts Timeouts       `json:"timeouts,omitempty"`
@@ -147,6 +148,15 @@ type NodeGroup struct {
 type NodeUser struct {
 	ID   *int    `json:"id,omitempty"`
 	Name *string `json:"name,omitempty"`
+}
+
+type Oci struct {
+	Registries []OciRegistry `json:"registries,omitempty"`
+}
+
+type OciRegistry struct {
+	Host     string `json:"host"`
+	Insecure *bool  `json:"insecure,omitempty"`
 }
 
 type OpenOption string
