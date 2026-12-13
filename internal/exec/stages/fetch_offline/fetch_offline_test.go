@@ -130,6 +130,17 @@ func TestConfigNeedsNet(t *testing.T) {
 				},
 			},
 		},
+		// OCI source needs Net
+		{
+			Ignition: types.Ignition{
+				Version: "3.7.0-experimental",
+				Config: types.IgnitionConfig{
+					Replace: types.Resource{
+						Source: util.StrToPtr("oci://ghcr.io/org/config:v1"),
+					},
+				},
+			},
+		},
 		// CustomClevis with NeedsNetwork set to true
 		{
 			Storage: types.Storage{

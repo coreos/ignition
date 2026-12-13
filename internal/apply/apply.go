@@ -84,8 +84,28 @@ func Run(cfg types.Config, flags Flags, logger *log.Logger) error {
 		State:   &state,
 	}
 
+	// The config's own registry settings apply to the config.replace and
+	// config.merge chain below. RenderConfig only updates them from nested
+	// configs, so without this the first fetch of a chain would use the
+	// default HTTPS policy even when the local config opts out. Registry
+	// settings cost no I/O, so seeding them early is safe.
+	//
+	// The HTTP settings are applied only after rendering, from the rendered
+	// config: installing the parent's CAs here would fetch them even when a
+	// replacement discards them (failing an offline replacement), and would
+	// leave them trusted by the stages when the rendered config declares no
+	// CAs, since an empty list leaves the existing root pool in place.
+	fetcher.UpdateOCIConfig(cfg.Ignition.Oci)
+
 	finalCfg, err := cfgFetcher.RenderConfig(cfg)
 	if err != nil {
+		return err
+	}
+
+	// Nested rendering may have left another config's registry settings
+	// behind; the stages below run with the rendered config's settings.
+	fetcher.UpdateOCIConfig(finalCfg.Ignition.Oci)
+	if err := fetcher.UpdateHttpTimeoutsAndCAs(finalCfg.Ignition.Timeouts, finalCfg.Ignition.Security.TLS.CertificateAuthorities, finalCfg.Ignition.Proxy); err != nil {
 		return err
 	}
 

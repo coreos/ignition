@@ -116,6 +116,13 @@ var (
 	ErrInvalidS3ARN             = errors.New("invalid S3 ARN format")
 	ErrInvalidS3ObjectVersionId = errors.New("invalid S3 object VersionId")
 
+	// OCI specific errors
+	ErrInvalidOCIReference     = errors.New("invalid OCI reference")
+	ErrInvalidOCILayerSelector = errors.New("invalid OCI layer selector")
+	ErrOCIRegistryHostRequired = errors.New("OCI registry host is required")
+	ErrInvalidOCIRegistryHost  = errors.New("invalid OCI registry host")
+	ErrInsecureOCIRegistry     = errors.New("insecure plaintext HTTP enabled for OCI registry")
+
 	// Obsolete errors, left here for ABI compatibility
 	ErrFilePermissionsUnset      = errors.New("permissions unset, defaulting to 0644")
 	ErrDirectoryPermissionsUnset = errors.New("permissions unset, defaulting to 0755")

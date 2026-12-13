@@ -1,7 +1,7 @@
 resource:
   children:
     - name: source
-      desc: "the URL of the %TYPE%. Supported schemes are `http`, `https`, `tftp`, `s3`, `arn`, `gs`, and [`data`](https://tools.ietf.org/html/rfc2397). When using `http`, it is advisable to use the verification option to ensure the contents haven't been modified."
+      desc: "the URL of the %TYPE%. Supported schemes are `http`, `https`, `tftp`, `s3`, `arn`, `gs`, `oci`, and [`data`](https://tools.ietf.org/html/rfc2397). When using `http`, it is advisable to use the verification option to ensure the contents haven't been modified."
       # source is typically required by validation, but some inclusion sites
       # will override this
       required: true
@@ -16,6 +16,11 @@ resource:
           if:
             - variant: ignition
               max: 3.3.0
+        - regex: "`oci`, "
+          replacement: ""
+          if:
+            - variant: ignition
+              max: 3.6.0
     - name: compression
       desc: "the type of compression used on the %TYPE% (null or gzip). Compression cannot be used with S3."
     - name: httpHeaders
@@ -109,6 +114,16 @@ root:
                       transforms:
                         - regex: "%TYPE%"
                           replacement: "certificate bundle (in PEM format). The bundle can contain multiple concatenated certificates"
+        - name: oci
+          desc: "options relating to OCI registries. `insecure` disables TLS for a registry, so these options are intended for development and testing."
+          children:
+            - name: registries
+              desc: the list of OCI registry configurations. Every registry must have a unique `host`.
+              children:
+                - name: host
+                  desc: "the registry hostname (and optional port, e.g. `localhost:5000`)."
+                - name: insecure
+                  desc: "whether to connect to this registry over plaintext `http` instead of `https`. Intended for development only. Defaults to false."
         - name: proxy
           desc: options relating to setting an `HTTP(S)` proxy when fetching resources.
           children:
