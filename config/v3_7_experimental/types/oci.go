@@ -55,6 +55,12 @@ func isValidOCIRegistryHost(host string) bool {
 	if host == "" || strings.HasSuffix(host, ":") || strings.ContainsAny(host, " \t\r\n") {
 		return false
 	}
+	// IPv6 literals must be bracketed. Otherwise URL parsing treats the final
+	// colon-separated component as a port (e.g. 2001:db8::1 -> host 2001:db8:
+	// with port 1).
+	if strings.Count(host, ":") > 1 && !strings.HasPrefix(host, "[") {
+		return false
+	}
 	u, err := url.Parse("https://" + host)
 	if err != nil {
 		return false
