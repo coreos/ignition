@@ -84,7 +84,7 @@ Ignition does not extract archives or stack layers: the selected layer is writte
 
 All downloaded manifests (when referenced by digest) and layer blobs are verified against their OCI digests. Ignition connects to OCI registries over HTTPS by default using the system CA pool plus any custom CAs configured in `ignition.security.tls.certificateAuthorities`, and supports anonymous access as well as anonymous OCI Bearer token exchange.
 
-Custom CAs and `ignition.oci` registry settings take effect once the configuration that declares them has been loaded. During boot that includes the `config.merge` and `config.replace` targets of that configuration; `ignition-apply` applies them only after rendering the config chain, so its first fetches use the default trust store.
+Custom CAs and `ignition.oci` registry settings take effect once the configuration that declares them has been loaded. During boot that includes the `config.merge` and `config.replace` targets of that configuration. `ignition-apply` applies `ignition.oci` registry settings before rendering the config chain, so those targets use the configured registry policy; custom CAs and the other HTTP settings are applied only after rendering, so its first fetches use the default trust store.
 
 For local development against plaintext HTTP registries, set `insecure: true` for the specific registry host under `ignition.oci.registries`:
 
