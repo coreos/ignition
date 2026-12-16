@@ -122,10 +122,12 @@ type Fetcher struct {
 	// use plaintext HTTP instead of HTTPS.
 	ociInsecureRegistries map[string]bool
 
-	// ociAuth caches bearer tokens for OCI registries. It is an interface
-	// over a pointer, so copies of the Fetcher (stages receive one) share
-	// the same cache.
-	ociAuth auth.Cache
+	// ociAuthHTTP and ociAuthHTTPS cache bearer tokens for OCI registries,
+	// separated by transport scheme so a token acquired over HTTPS is never
+	// sent over plaintext HTTP. Each is an interface over a pointer, so
+	// copies of the Fetcher (stages receive one) share the same caches.
+	ociAuthHTTP  auth.Cache
+	ociAuthHTTPS auth.Cache
 }
 
 type FetchOptions struct {

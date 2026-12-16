@@ -28,6 +28,7 @@ import (
 	"mime"
 	"net/http"
 	"net/url"
+	"regexp"
 	"runtime"
 	"strings"
 	"time"
@@ -64,6 +65,11 @@ var ociManifestAccept = strings.Join([]string{
 	mediaTypeDockerManifestList,
 }, ", ")
 
+// ociErrorURLRegexp finds HTTP(S) URLs embedded in errors returned by
+// oras-go so query strings (which may contain presigned credentials) can be
+// stripped before logging or returning the error.
+var ociErrorURLRegexp = regexp.MustCompile(`https?://[^\s"']+`)
+
 // ociDescriptor is a minimal descriptor used when decoding manifests and
 // indexes. Size is a pointer so missing sizes can be distinguished from 0.
 type ociDescriptor struct {
@@ -84,13 +90,11 @@ type ociManifestOrIndex struct {
 
 // UpdateOCIConfig updates the OCI registry settings on the Fetcher.
 func (f *Fetcher) UpdateOCIConfig(oci types.Oci) {
-	// Seed the bearer token cache here rather than lazily in fetchFromOCI:
+	// Seed the bearer token caches here rather than lazily in fetchFromOCI:
 	// stages receive a copy of the Fetcher, so a cache created later would
 	// live in the copy and be discarded between file fetches. auth.Cache is
-	// an interface over a pointer, so copies share the same cache.
-	if f.ociAuth == nil {
-		f.ociAuth = auth.NewCache()
-	}
+	// an interface over a pointer, so copies share the same caches.
+	f.ensureOCIAuthCaches()
 	if len(oci.Registries) == 0 {
 		f.ociInsecureRegistries = nil
 		return
@@ -106,6 +110,23 @@ func (f *Fetcher) UpdateOCIConfig(oci types.Oci) {
 
 func (f *Fetcher) isOCIHostInsecure(host string) bool {
 	return f.ociInsecureRegistries[strings.ToLower(host)]
+}
+
+func (f *Fetcher) ensureOCIAuthCaches() {
+	if f.ociAuthHTTP == nil {
+		f.ociAuthHTTP = auth.NewCache()
+	}
+	if f.ociAuthHTTPS == nil {
+		f.ociAuthHTTPS = auth.NewCache()
+	}
+}
+
+func (f *Fetcher) ociAuthCache(insecure bool) auth.Cache {
+	f.ensureOCIAuthCaches()
+	if insecure {
+		return f.ociAuthHTTP
+	}
+	return f.ociAuthHTTPS
 }
 
 // fetchFromOCI fetches an OCI artifact blob into dest and verifies its OCI
@@ -138,14 +159,11 @@ func (f *Fetcher) fetchFromOCI(u url.URL, dest io.Writer, opts FetchOptions) err
 		defer cancel()
 	}
 
-	// UpdateOCIConfig normally seeds this before stages copy the Fetcher.
-	// Fetchers that were never configured (providers, tests) get one here;
+	// UpdateOCIConfig normally seeds these before stages copy the Fetcher.
+	// Fetchers that were never configured (providers, tests) get them here;
 	// like the rest of the unexported Fetcher state, that path is not safe
 	// for concurrent use.
-	if f.ociAuth == nil {
-		f.ociAuth = auth.NewCache()
-	}
-	client := f.newOCIClient(insecure, f.ociAuth)
+	client := f.newOCIClient(insecure, f.ociAuthCache(insecure))
 	repo := &remote.Repository{
 		Client:    client,
 		PlainHTTP: insecure,
@@ -251,11 +269,11 @@ func (t *ociRetryingTransport) RoundTrip(req *http.Request) (*http.Response, err
 	ctx := req.Context()
 	duration := initialBackoff
 	for attempt := 1; ; attempt++ {
-		t.client.logger.Info("%s %s: attempt #%d", req.Method, req.URL.Redacted(), attempt)
+		t.client.logger.Info("%s %s: attempt #%d", req.Method, ociRequestLogURL(req.URL), attempt)
 		resp, err := t.client.transport.RoundTrip(req)
 		if err == nil {
 			t.client.logger.Info("%s result: %s", req.Method, http.StatusText(resp.StatusCode))
-			if !shouldRetryHttp(resp.StatusCode, FetchOptions{}) {
+			if !shouldRetryHttp(resp.StatusCode, FetchOptions{RetryCodes: ociRetryCodes}) {
 				return resp, nil
 			}
 			_ = resp.Body.Close()
@@ -271,6 +289,14 @@ func (t *ociRetryingTransport) RoundTrip(req *http.Request) (*http.Response, err
 			if errors.As(err, &verifyErr) {
 				return nil, fmt.Errorf("%w: %v", ErrFailed, err)
 			}
+			// Speaking TLS to a plaintext HTTP endpoint produces a TLS
+			// record header error instead of a certificate error. Retrying
+			// cannot succeed until the operator opts the registry into
+			// plaintext or the endpoint switches to HTTPS.
+			var recordErr tls.RecordHeaderError
+			if errors.As(err, &recordErr) && string(recordErr.RecordHeader[:]) == "HTTP/" {
+				return nil, fmt.Errorf("%w: registry responded with plaintext HTTP to an HTTPS request; set ignition.oci.registries[].insecure to opt in: %v", ErrFailed, err)
+			}
 		}
 
 		select {
@@ -282,6 +308,22 @@ func (t *ociRetryingTransport) RoundTrip(req *http.Request) (*http.Response, err
 	}
 }
 
+// ociRetryCodes are status codes retried in addition to 5xx responses. A
+// registry may answer with 429 when a rate or anonymous pull limit is hit.
+var ociRetryCodes = []int{http.StatusTooManyRequests}
+
+// ociRequestLogURL returns u without its query string, which for redirected
+// blob downloads may contain presigned credentials.
+func ociRequestLogURL(u *url.URL) string {
+	if u == nil {
+		return ""
+	}
+	clean := *u
+	clean.RawQuery = ""
+	clean.ForceQuery = false
+	return clean.Redacted()
+}
+
 func mapOCIRequestError(err error) error {
 	if errors.Is(err, context.DeadlineExceeded) {
 		return ErrTimeout
@@ -289,8 +331,10 @@ func mapOCIRequestError(err error) error {
 	return err
 }
 
-// isInsecure reports whether host (host:port) is configured to use plaintext
-// HTTP. A nil function means no host is.
+// ociRedirectPolicy returns an HTTP redirect policy that allows plaintext
+// HTTP redirects only to hosts accepted by isInsecure (host:port), and strips
+// credentials when a redirect leaves the original origin. A nil isInsecure
+// allows no plaintext HTTP redirects.
 func ociRedirectPolicy(isInsecure func(host string) bool) func(req *http.Request, via []*http.Request) error {
 	return func(req *http.Request, via []*http.Request) error {
 		if len(via) >= 10 {
@@ -375,6 +419,14 @@ func resolveOCIManifest(ctx context.Context, client *auth.Client, scheme, host s
 			}
 			if _, err := parseOCIDigest(chosen.Digest); err != nil {
 				return ociManifestOrIndex{}, fmt.Errorf("%w: invalid manifest digest %q in OCI image index", ErrFailed, chosen.Digest)
+			}
+			if chosen.Size == nil {
+				// The size is required by the OCI descriptor spec. Without it
+				// the child manifest would bypass the expected-size check.
+				return ociManifestOrIndex{}, fmt.Errorf("%w: invalid manifest descriptor in OCI image index: missing size", ErrFailed)
+			}
+			if *chosen.Size < 0 {
+				return ociManifestOrIndex{}, fmt.Errorf("%w: invalid manifest descriptor in OCI image index: negative size %d", ErrFailed, *chosen.Size)
 			}
 			currentRef = chosen.Digest
 			expectedDigest = chosen.Digest
@@ -644,6 +696,28 @@ func verifyOCIManifestDigest(raw []byte, expectedDigest string) error {
 	return nil
 }
 
+// sanitizedOCIError reports an error text with URL query strings removed
+// while keeping the original error in the unwrap chain for classification.
+type sanitizedOCIError struct {
+	msg string
+	err error
+}
+
+func (e *sanitizedOCIError) Error() string { return e.msg }
+func (e *sanitizedOCIError) Unwrap() error { return e.err }
+
+func sanitizeOCIErrorMessage(msg string) string {
+	return ociErrorURLRegexp.ReplaceAllStringFunc(msg, func(raw string) string {
+		u, err := url.Parse(raw)
+		if err != nil {
+			return raw
+		}
+		u.RawQuery = ""
+		u.ForceQuery = false
+		return u.String()
+	})
+}
+
 func mapOCIError(err error, action string) error {
 	if errors.Is(err, errdef.ErrNotFound) {
 		return ErrNotFound
@@ -654,7 +728,10 @@ func mapOCIError(err error, action string) error {
 	if errors.Is(err, ErrFailed) {
 		return err
 	}
-	return fmt.Errorf("%w: %s: %w", ErrFailed, action, err)
+	return fmt.Errorf("%w: %s: %w", ErrFailed, action, &sanitizedOCIError{
+		msg: sanitizeOCIErrorMessage(err.Error()),
+		err: err,
+	})
 }
 
 func mapOCIVerifyError(ctx context.Context, err error, desc ocispec.Descriptor, sum hash.Hash) error {
