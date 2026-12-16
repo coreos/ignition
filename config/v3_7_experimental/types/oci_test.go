@@ -41,10 +41,30 @@ func TestOciRegistryValidate(t *testing.T) {
 			in:   OciRegistry{Host: "localhost:5000", Insecure: util.BoolToPtr(false)},
 		},
 		{
+			name: "valid bracketed ipv6 host",
+			in:   OciRegistry{Host: "[2001:db8::1]"},
+		},
+		{
 			name: "valid ipv6 host with port and insecure true",
 			in:   OciRegistry{Host: "[::1]:5000", Insecure: util.BoolToPtr(true)},
 			expected: func() (r report.Report) {
 				r.AddOnWarn(path.New("json", "insecure"), errors.ErrInsecureOCIRegistry)
+				return
+			}(),
+		},
+		{
+			name: "unbracketed ipv6 host",
+			in:   OciRegistry{Host: "2001:db8::1"},
+			expected: func() (r report.Report) {
+				r.AddOnError(path.New("json", "host"), errors.ErrInvalidOCIRegistryHost)
+				return
+			}(),
+		},
+		{
+			name: "unbracketed ipv6 host with port-like suffix",
+			in:   OciRegistry{Host: "2001:db8::1:5000"},
+			expected: func() (r report.Report) {
+				r.AddOnError(path.New("json", "host"), errors.ErrInvalidOCIRegistryHost)
 				return
 			}(),
 		},
@@ -135,6 +155,11 @@ func TestParseOCIReference(t *testing.T) {
 			out:  OCIReference{Host: "localhost:5000", Repository: "ns/repo", Reference: "v1"},
 		},
 		{
+			name: "bracketed ipv6 registry with port",
+			in:   "oci://[::1]:5000/ns/repo:v1",
+			out:  OCIReference{Host: "[::1]:5000", Repository: "ns/repo", Reference: "v1"},
+		},
+		{
 			name: "digest only",
 			in:   "oci://ghcr.io/org/config@" + digest,
 			out:  OCIReference{Host: "ghcr.io", Repository: "org/config", Reference: digest, Digest: digest},
@@ -183,6 +208,22 @@ func TestParseOCIReference(t *testing.T) {
 			got, err := ParseOCIReference(u)
 			assert.NoError(t, err)
 			assert.Equal(t, tc.out, got)
+		})
+	}
+}
+
+func TestParseOCIReferenceRejectsUnbracketedIPv6(t *testing.T) {
+	for _, raw := range []string{
+		"oci://2001:db8::1/repo",
+		"oci://2001:db8::1:5000/repo",
+	} {
+		t.Run(raw, func(t *testing.T) {
+			u, err := url.Parse(raw)
+			if !assert.NoError(t, err) {
+				t.FailNow()
+			}
+			_, err = ParseOCIReference(u)
+			assert.ErrorIs(t, err, errors.ErrInvalidOCIReference)
 		})
 	}
 }
