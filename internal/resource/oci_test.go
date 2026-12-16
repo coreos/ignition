@@ -15,15 +15,18 @@
 package resource
 
 import (
+	"bufio"
 	"bytes"
 	"compress/gzip"
 	"crypto/sha256"
 	"crypto/sha512"
+	"crypto/tls"
 	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -70,19 +73,12 @@ func gzipBytes(t *testing.T, data []byte) []byte {
 	return buf.Bytes()
 }
 
-func newTestFetcherWithTLSServer(t *testing.T, servers ...*httptest.Server) *Fetcher {
+func newTestFetcherWithPEM(t *testing.T, pems ...[]byte) *Fetcher {
 	t.Helper()
 	l := log.New(false)
 	f := &Fetcher{Logger: &l}
 	var cas []types.Resource
-	for _, srv := range servers {
-		if srv.TLS == nil || len(srv.TLS.Certificates) == 0 {
-			continue
-		}
-		pemBytes := pem.EncodeToMemory(&pem.Block{
-			Type:  "CERTIFICATE",
-			Bytes: srv.TLS.Certificates[0].Certificate[0],
-		})
+	for _, pemBytes := range pems {
 		src := dataurl.EncodeBytes(pemBytes)
 		cas = append(cas, types.Resource{Source: &src})
 	}
@@ -91,6 +87,87 @@ func newTestFetcherWithTLSServer(t *testing.T, servers ...*httptest.Server) *Fet
 		t.FailNow()
 	}
 	return f
+}
+
+func newTestFetcherWithTLSServer(t *testing.T, servers ...*httptest.Server) *Fetcher {
+	t.Helper()
+	var pems [][]byte
+	for _, srv := range servers {
+		if srv.TLS == nil || len(srv.TLS.Certificates) == 0 {
+			continue
+		}
+		pems = append(pems, pem.EncodeToMemory(&pem.Block{
+			Type:  "CERTIFICATE",
+			Bytes: srv.TLS.Certificates[0].Certificate[0],
+		}))
+	}
+	return newTestFetcherWithPEM(t, pems...)
+}
+
+// dualProtocolListener lets one host:port serve both TLS and plaintext HTTP
+// connections, choosing based on the first byte of each connection. Tests use
+// it to verify that switching a registry between HTTPS and HTTP does not
+// reuse state across schemes.
+type dualProtocolListener struct {
+	net.Listener
+	tlsConfig *tls.Config
+}
+
+func (l *dualProtocolListener) Accept() (net.Conn, error) {
+	for {
+		conn, err := l.Listener.Accept()
+		if err != nil {
+			return nil, err
+		}
+		pc := &peekConn{Conn: conn, r: bufio.NewReader(conn)}
+		first, err := pc.r.Peek(1)
+		if err != nil {
+			_ = conn.Close()
+			continue
+		}
+		if first[0] == 0x16 { // TLS handshake record
+			return tls.Server(pc, l.tlsConfig), nil
+		}
+		return pc, nil
+	}
+}
+
+type peekConn struct {
+	net.Conn
+	r *bufio.Reader
+}
+
+func (c *peekConn) Read(p []byte) (int, error) {
+	return c.r.Read(p)
+}
+
+func newDualProtocolServer(t *testing.T, handler http.Handler) (string, []byte) {
+	t.Helper()
+	certSrv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	cert := certSrv.TLS.Certificates[0]
+	certPEM := pem.EncodeToMemory(&pem.Block{
+		Type:  "CERTIFICATE",
+		Bytes: cert.Certificate[0],
+	})
+	certSrv.Close()
+
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if !assert.NoError(t, err) {
+		t.FailNow()
+	}
+	srv := &http.Server{Handler: handler}
+	listener := &dualProtocolListener{
+		Listener:  ln,
+		tlsConfig: &tls.Config{Certificates: []tls.Certificate{cert}},
+	}
+	go func() {
+		_ = srv.Serve(listener)
+	}()
+	t.Cleanup(func() {
+		_ = srv.Close()
+		_ = ln.Close()
+	})
+	return ln.Addr().String(), certPEM
 }
 
 func makeSingleLayerManifest(t *testing.T, mediaType string, blob []byte, digest string) []byte {
@@ -394,6 +471,8 @@ func TestFetchFromOCI_CachesToken(t *testing.T) {
 func TestFetchFromOCI_SharedTokenCacheAcrossFetcherCopies(t *testing.T) {
 	payload := []byte("copy-shared")
 	reg := newFakeRegistry(t, "org/copied")
+	reg.requireToken = true
+	reg.token = "copy-token"
 	blobDigest := reg.addBlob(payload)
 	reg.addRawManifest("v1", makeSingleLayerManifest(t, ocispec.MediaTypeImageManifest, payload, blobDigest), ocispec.MediaTypeImageManifest)
 
@@ -412,9 +491,11 @@ func TestFetchFromOCI_SharedTokenCacheAcrossFetcherCopies(t *testing.T) {
 	fetch()
 	fetch()
 
-	// Manifests are not cached, so each file re-reads one; the token is not
-	// re-exchanged.
-	assert.Equal(t, 2, reg.requestCount("/v2/org/copied/manifests/v1"))
+	// Manifests are not cached: the first fetch sends an unauthenticated
+	// attempt, gets a challenge, and retries with the token; the second copy
+	// fetches the manifest with the shared cached token.
+	assert.Equal(t, 3, reg.requestCount("/v2/org/copied/manifests/v1"))
+	assert.Equal(t, 1, reg.requestCount("/token"), "the token should be exchanged once across fetcher copies")
 }
 
 // One Fetcher must fetch from two registries without confusing them.
@@ -1224,6 +1305,7 @@ func TestFetchFromOCI_BlobSizeMismatchAndIndexDepthLimit(t *testing.T) {
 				{
 					MediaType: ocispec.MediaTypeImageManifest,
 					Digest:    sha256Digest([]byte("leaf")),
+					Size:      int64Ptr(1),
 					Platform:  &ocispec.Platform{OS: runtime.GOOS, Architecture: runtime.GOARCH},
 				},
 			},
@@ -1241,6 +1323,7 @@ func TestFetchFromOCI_BlobSizeMismatchAndIndexDepthLimit(t *testing.T) {
 				{
 					MediaType: ocispec.MediaTypeImageIndex,
 					Digest:    leafDigest,
+					Size:      int64Ptr(int64(len(leafBytes))),
 					Platform:  &ocispec.Platform{OS: runtime.GOOS, Architecture: runtime.GOARCH},
 				},
 			},
@@ -1258,6 +1341,7 @@ func TestFetchFromOCI_BlobSizeMismatchAndIndexDepthLimit(t *testing.T) {
 				{
 					MediaType: ocispec.MediaTypeImageIndex,
 					Digest:    midDigest,
+					Size:      int64Ptr(int64(len(midBytes))),
 					Platform:  &ocispec.Platform{OS: runtime.GOOS, Architecture: runtime.GOARCH},
 				},
 			},
@@ -1310,6 +1394,7 @@ func TestFetchFromOCI_PlatformlessNestedIndex(t *testing.T) {
 			{
 				MediaType: ocispec.MediaTypeImageManifest,
 				Digest:    archDigest,
+				Size:      int64Ptr(int64(len(archManifest))),
 				Platform:  &ocispec.Platform{OS: runtime.GOOS, Architecture: runtime.GOARCH},
 			},
 		},
@@ -1329,6 +1414,7 @@ func TestFetchFromOCI_PlatformlessNestedIndex(t *testing.T) {
 				// decision is made in the child.
 				MediaType: ocispec.MediaTypeImageIndex,
 				Digest:    childDigest,
+				Size:      int64Ptr(int64(len(childBytes))),
 			},
 		},
 	}
@@ -1606,15 +1692,17 @@ type fakeManifest struct {
 // responses are registered by path, and requests are counted so tests can
 // assert how many round trips a fetch made.
 type fakeRegistry struct {
-	t          *testing.T
-	repository string
-	mu         sync.Mutex
-	manifests  map[string]*fakeManifest
-	blobs      map[string][]byte
-	blobHooks  map[string]func(http.ResponseWriter, []byte)
-	requests   map[string]int
-	headers    map[string]http.Header
-	server     *httptest.Server
+	t            *testing.T
+	repository   string
+	requireToken bool
+	token        string
+	mu           sync.Mutex
+	manifests    map[string]*fakeManifest
+	blobs        map[string][]byte
+	blobHooks    map[string]func(http.ResponseWriter, []byte)
+	requests     map[string]int
+	headers      map[string]http.Header
+	server       *httptest.Server
 }
 
 func newFakeRegistry(t *testing.T, repository string) *fakeRegistry {
@@ -1720,7 +1808,22 @@ func (r *fakeRegistry) handle(w http.ResponseWriter, req *http.Request) {
 	manifest := r.manifests[req.URL.Path]
 	blob, isBlob := r.blobs[req.URL.Path]
 	hook := r.blobHooks[req.URL.Path]
+	requireToken := r.requireToken
+	token := r.token
 	r.mu.Unlock()
+
+	if requireToken {
+		if req.URL.Path == "/token" {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"token":"` + token + `"}`))
+			return
+		}
+		if req.Header.Get("Authorization") != "Bearer "+token {
+			w.Header().Set("Www-Authenticate", fmt.Sprintf(`Bearer realm="%s/token",service="reg"`, r.server.URL))
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+	}
 
 	switch {
 	case manifest != nil:
@@ -1961,6 +2064,7 @@ func TestFetchFromOCI_DestinationErrorStopsReading(t *testing.T) {
 	payload := []byte(strings.Repeat("x", 4096))
 	reg := newFakeRegistry(t, "org/dest")
 	restSent := make(chan struct{})
+	defer close(restSent)
 	blobDigest := reg.addBlobHook(payload, func(w http.ResponseWriter, blob []byte) {
 		half := len(blob) / 2
 		_, _ = w.Write(blob[:half])
@@ -1989,10 +2093,8 @@ func TestFetchFromOCI_DestinationErrorStopsReading(t *testing.T) {
 		}
 		assert.ErrorIs(t, err, errFailingWrite)
 	case <-time.After(2 * time.Second):
-		close(restSent)
 		t.Fatal("fetchFromOCI did not return while the body was incomplete: it kept reading after the write failed")
 	}
-	close(restSent)
 }
 
 var errFailingWrite = errors.New("destination write failed")
@@ -2132,4 +2234,341 @@ func TestFetchFromOCI_TrailingProbeTimeoutIsErrTimeout(t *testing.T) {
 	_, err := f.FetchToBuffer(mustURL(t, fmt.Sprintf("oci://%s/org/probe:v1", reg.host())), FetchOptions{})
 	assert.ErrorIs(t, err, ErrTimeout)
 	assert.NotContains(t, err.Error(), "size mismatch")
+}
+
+// Tokens acquired over HTTPS must not be replayed on a plaintext HTTP request
+// after the same registry is switched to insecure.
+func TestFetchFromOCI_TokenCacheScopedToScheme(t *testing.T) {
+	payload := []byte("scheme-scoped-token")
+	blobDigest := sha256Digest(payload)
+	manifest := makeSingleLayerManifest(t, ocispec.MediaTypeImageManifest, payload, blobDigest)
+
+	var tokenRequests atomic.Int32
+	var mu sync.Mutex
+	var plaintextAuth []string
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		expectedToken := "https-token"
+		scheme := "https"
+		if r.TLS == nil {
+			expectedToken = "http-token"
+			scheme = "http"
+		}
+		if r.URL.Path == "/token" {
+			tokenRequests.Add(1)
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"token":"` + expectedToken + `"}`))
+			return
+		}
+		if r.TLS == nil {
+			mu.Lock()
+			plaintextAuth = append(plaintextAuth, r.Header.Get("Authorization"))
+			mu.Unlock()
+		}
+		if r.Header.Get("Authorization") != "Bearer "+expectedToken {
+			w.Header().Set("Www-Authenticate", fmt.Sprintf(`Bearer realm="%s://%s/token",service="reg"`, scheme, r.Host))
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		switch r.URL.Path {
+		case "/v2/org/scheme/manifests/v1":
+			w.Header().Set("Content-Type", ocispec.MediaTypeImageManifest)
+			_, _ = w.Write(manifest)
+		case "/v2/org/scheme/blobs/" + blobDigest:
+			_, _ = w.Write(payload)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	})
+	host, certPEM := newDualProtocolServer(t, handler)
+	f := newTestFetcherWithPEM(t, certPEM)
+	source := mustURL(t, fmt.Sprintf("oci://%s/org/scheme:v1", host))
+
+	got, err := f.FetchToBuffer(source, FetchOptions{})
+	if !assert.NoError(t, err) {
+		t.FailNow()
+	}
+	assert.Equal(t, payload, got)
+
+	insecure := true
+	f.UpdateOCIConfig(types.Oci{
+		Registries: []types.OciRegistry{{Host: host, Insecure: &insecure}},
+	})
+	for i := 0; i < 2; i++ {
+		got, err = f.FetchToBuffer(source, FetchOptions{})
+		if !assert.NoError(t, err) {
+			t.FailNow()
+		}
+		assert.Equal(t, payload, got)
+	}
+
+	mu.Lock()
+	seen := append([]string(nil), plaintextAuth...)
+	mu.Unlock()
+	for _, auth := range seen {
+		assert.NotEqual(t, "Bearer https-token", auth, "an HTTPS token must not be sent over plaintext HTTP")
+	}
+	assert.Equal(t, int32(2), tokenRequests.Load(), "one token per scheme, reused within HTTP")
+}
+
+// An OCI CA source resolves over HTTP or HTTPS depending on the registry
+// policy. Changing the policy must not return bytes cached from the other
+// transport.
+func TestCABlobCacheScopedToTransportPolicy(t *testing.T) {
+	httpPayload := []byte("http-ca-bytes")
+	httpsPayload := []byte("https-ca-bytes")
+	httpDigest, httpsDigest := sha256Digest(httpPayload), sha256Digest(httpsPayload)
+	httpManifest := makeSingleLayerManifest(t, ocispec.MediaTypeImageManifest, httpPayload, httpDigest)
+	httpsManifest := makeSingleLayerManifest(t, ocispec.MediaTypeImageManifest, httpsPayload, httpsDigest)
+
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		payload, manifest, blobDigest := httpPayload, httpManifest, httpDigest
+		if r.TLS != nil {
+			payload, manifest, blobDigest = httpsPayload, httpsManifest, httpsDigest
+		}
+		switch r.URL.Path {
+		case "/v2/org/ca/manifests/v1":
+			w.Header().Set("Content-Type", ocispec.MediaTypeImageManifest)
+			_, _ = w.Write(manifest)
+		case "/v2/org/ca/blobs/" + blobDigest:
+			_, _ = w.Write(payload)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	})
+	host, certPEM := newDualProtocolServer(t, handler)
+	f := newTestFetcherWithPEM(t, certPEM)
+	source := fmt.Sprintf("oci://%s/org/ca:v1", host)
+	ca := types.Resource{Source: &source}
+
+	insecure := true
+	f.UpdateOCIConfig(types.Oci{
+		Registries: []types.OciRegistry{{Host: host, Insecure: &insecure}},
+	})
+	got, err := f.getCABlob(ca)
+	if !assert.NoError(t, err) {
+		t.FailNow()
+	}
+	assert.Equal(t, httpPayload, got)
+
+	insecure = false
+	f.UpdateOCIConfig(types.Oci{
+		Registries: []types.OciRegistry{{Host: host, Insecure: &insecure}},
+	})
+	got, err = f.getCABlob(ca)
+	if !assert.NoError(t, err) {
+		t.FailNow()
+	}
+	assert.Equal(t, httpsPayload, got)
+}
+
+// CA cache entries must also distinguish verification and compression so a
+// replacement config cannot reuse bytes that were not checked under its
+// settings.
+func TestCABlobCacheRespectsVerificationAndCompression(t *testing.T) {
+	newFetcher := func(t *testing.T) *Fetcher {
+		l := log.New(false)
+		f := &Fetcher{Logger: &l}
+		timeout := 5
+		if !assert.NoError(t, f.UpdateHttpTimeoutsAndCAs(types.Timeouts{HTTPTotal: &timeout}, nil, types.Proxy{})) {
+			t.FailNow()
+		}
+		return f
+	}
+
+	t.Run("verification hash", func(t *testing.T) {
+		payload := []byte("ca-verification-payload")
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			_, _ = w.Write(payload)
+		}))
+		defer srv.Close()
+
+		f := newFetcher(t)
+		source := srv.URL + "/ca"
+		got, err := f.getCABlob(types.Resource{Source: &source})
+		if !assert.NoError(t, err) {
+			t.FailNow()
+		}
+		assert.Equal(t, payload, got)
+
+		wrongHash := "sha256-" + strings.TrimPrefix(sha256Digest([]byte("other")), "sha256:")
+		_, err = f.getCABlob(types.Resource{
+			Source:       &source,
+			Verification: types.Verification{Hash: &wrongHash},
+		})
+		if !assert.Error(t, err) {
+			t.FailNow()
+		}
+		var hashErr util.ErrHashMismatch
+		assert.ErrorAs(t, err, &hashErr)
+	})
+
+	t.Run("compression", func(t *testing.T) {
+		plain := []byte("ca-compressed-payload")
+		compressed := gzipBytes(t, plain)
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			_, _ = w.Write(compressed)
+		}))
+		defer srv.Close()
+
+		f := newFetcher(t)
+		source := srv.URL + "/ca"
+		got, err := f.getCABlob(types.Resource{Source: &source})
+		if !assert.NoError(t, err) {
+			t.FailNow()
+		}
+		assert.Equal(t, compressed, got)
+
+		gzipCompression := "gzip"
+		got, err = f.getCABlob(types.Resource{Source: &source, Compression: &gzipCompression})
+		if !assert.NoError(t, err) {
+			t.FailNow()
+		}
+		assert.Equal(t, plain, got)
+	})
+}
+
+func TestOCIRequestLogURLOmitsQuery(t *testing.T) {
+	u := mustURL(t, "https://registry.example/v2/org/repo/blobs/sha256:abc?sig=secret&expires=1")
+	got := ociRequestLogURL(&u)
+	assert.Equal(t, "https://registry.example/v2/org/repo/blobs/sha256:abc", got)
+	assert.NotContains(t, got, "secret")
+}
+
+// A failed redirected blob download must not include the presigned URL's
+// query string in the returned diagnostic.
+func TestFetchFromOCI_ErrorDiagnosticOmitsSignedQuery(t *testing.T) {
+	payload := []byte("signed-query-payload")
+	blobDigest := sha256Digest(payload)
+	manifest := makeSingleLayerManifest(t, ocispec.MediaTypeImageManifest, payload, blobDigest)
+
+	var srv *httptest.Server
+	srv = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v2/org/signed/manifests/v1":
+			w.Header().Set("Content-Type", ocispec.MediaTypeImageManifest)
+			_, _ = w.Write(manifest)
+		case "/v2/org/signed/blobs/" + blobDigest:
+			http.Redirect(w, r, srv.URL+"/presigned/blob?sig=supersecret&expires=1", http.StatusTemporaryRedirect)
+		case "/presigned/blob":
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = w.Write([]byte(`{"errors":[{"code":"DENIED","message":"access denied"}]}`))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+
+	f := newTestFetcherWithTLSServer(t, srv)
+	_, err := f.FetchToBuffer(mustURL(t, fmt.Sprintf("oci://%s/org/signed:v1", strings.TrimPrefix(srv.URL, "https://"))), FetchOptions{})
+	if !assert.Error(t, err) {
+		t.FailNow()
+	}
+	assert.ErrorIs(t, err, ErrFailed)
+	assert.Contains(t, err.Error(), "403")
+	assert.NotContains(t, err.Error(), "supersecret")
+	assert.NotContains(t, err.Error(), "sig=")
+}
+
+// A plaintext HTTP response to an HTTPS attempt is a deterministic scheme
+// mismatch, not a transient failure to retry until the deadline.
+func TestFetchFromOCI_PlaintextHTTPResponseFailsFast(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusBadRequest)
+	}))
+	defer srv.Close()
+
+	host := strings.TrimPrefix(srv.URL, "http://")
+	l := log.New(false)
+	f := &Fetcher{Logger: &l}
+	timeout := 2
+	if !assert.NoError(t, f.UpdateHttpTimeoutsAndCAs(types.Timeouts{HTTPTotal: &timeout}, nil, types.Proxy{})) {
+		t.FailNow()
+	}
+
+	start := time.Now()
+	_, err := f.FetchToBuffer(mustURL(t, fmt.Sprintf("oci://%s/org/plain:v1", host)), FetchOptions{})
+	elapsed := time.Since(start)
+	if !assert.Error(t, err) {
+		t.FailNow()
+	}
+	assert.ErrorIs(t, err, ErrFailed)
+	assert.NotErrorIs(t, err, ErrTimeout)
+	assert.Contains(t, err.Error(), "plaintext HTTP")
+	assert.Less(t, elapsed, 1500*time.Millisecond, "the failure must not be retried until the deadline")
+}
+
+// A 429 from a registry (for example Docker Hub's anonymous pull limit) is
+// retried with the same backoff as 5xx responses.
+func TestFetchFromOCI_RetriesTooManyRequests(t *testing.T) {
+	payload := []byte("retry-429")
+	blobDigest := sha256Digest(payload)
+	manifest := makeSingleLayerManifest(t, ocispec.MediaTypeImageManifest, payload, blobDigest)
+	var attempts atomic.Int32
+
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v2/org/ratelimit/manifests/v1":
+			if attempts.Add(1) == 1 {
+				w.WriteHeader(http.StatusTooManyRequests)
+				return
+			}
+			w.Header().Set("Content-Type", ocispec.MediaTypeImageManifest)
+			_, _ = w.Write(manifest)
+		case "/v2/org/ratelimit/blobs/" + blobDigest:
+			_, _ = w.Write(payload)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+
+	f := newTestFetcherWithTLSServer(t, srv)
+	got, err := f.FetchToBuffer(mustURL(t, fmt.Sprintf("oci://%s/org/ratelimit:v1", strings.TrimPrefix(srv.URL, "https://"))), FetchOptions{})
+	if !assert.NoError(t, err) {
+		t.FailNow()
+	}
+	assert.Equal(t, payload, got)
+	assert.Equal(t, int32(2), attempts.Load())
+}
+
+func TestFetchFromOCI_RejectsIndexDescriptorWithoutSize(t *testing.T) {
+	payload := []byte("index-no-size")
+	childRaw := makeSingleLayerManifest(t, ocispec.MediaTypeImageManifest, payload, sha256Digest(payload))
+	childDigest := sha256Digest(childRaw)
+
+	for _, tc := range []struct {
+		name    string
+		size    *int64
+		wantErr string
+	}{
+		{"missing size", nil, "missing size"},
+		{"negative size", int64Ptr(-1), "negative size"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			reg := newFakeRegistry(t, "org/nosize")
+			reg.addBlob(payload)
+			reg.addRawManifest(childDigest, childRaw, ocispec.MediaTypeImageManifest)
+			reg.addManifest("v1", ociManifestOrIndex{
+				SchemaVersion: 2,
+				MediaType:     ocispec.MediaTypeImageIndex,
+				Manifests: []ociDescriptor{
+					{
+						MediaType: ocispec.MediaTypeImageManifest,
+						Digest:    childDigest,
+						Size:      tc.size,
+						Platform:  &ocispec.Platform{OS: runtime.GOOS, Architecture: runtime.GOARCH},
+					},
+				},
+			})
+
+			_, err := reg.fetcher().FetchToBuffer(mustURL(t, fmt.Sprintf("oci://%s/org/nosize:v1", reg.host())), FetchOptions{})
+			if !assert.Error(t, err) {
+				t.FailNow()
+			}
+			assert.ErrorIs(t, err, ErrFailed)
+			assert.Contains(t, err.Error(), tc.wantErr)
+			assert.Equal(t, 0, reg.requestCount(reg.manifestPath(childDigest)), "the child manifest must not be fetched")
+		})
+	}
 }
