@@ -159,8 +159,6 @@ Since files, directories, and links all describe filesystem entries can conflict
 
 A child config can specify children of its own. Those children are merged into their parent config before that config is merged into its own parent. If a config specifies multiple children, those children are merged in the order they appear.
 
-[config-spec]: configuration-v3_0.md
-
 ### HTTP headers merging
 
 If names of the parent and child headers match, the result will be to replace the value of the parent header with that of the child.
@@ -209,3 +207,5 @@ If you have external tools that require the Ignition config to remain available 
   }
 }
 ```
+
+[config-spec]: {{ "/configuration-v3_0/" | relative_url }}

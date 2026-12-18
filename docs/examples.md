@@ -338,4 +338,4 @@ This config will ensure that the `example` and `foo bar` kernel arguments are se
 ```
 
 [rfc2397]: http://tools.ietf.org/html/rfc2397
-[operator-notes]: operator-notes.md
+[operator-notes]: {{ "/operator-notes/" | relative_url }}

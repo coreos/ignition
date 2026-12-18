@@ -1,7 +1,6 @@
 ---
 title: Distributor notes
-nav_order: 1
-parent: Release notes
+nav_order: 10
 ---
 
 # Distributor Notes
