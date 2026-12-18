@@ -43,6 +43,10 @@ func TestURLValidate(t *testing.T) {
 			nil,
 		},
 		{
+			util.StrToPtr("trustee://127.0.0.1:18080/default/ignition/node"),
+			nil,
+		},
+		{
 			util.StrToPtr("tftp://example.com:69/foobar.txt"),
 			nil,
 		},
