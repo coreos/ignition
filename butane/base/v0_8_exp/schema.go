@@ -96,6 +96,7 @@ type HTTPHeaders []HTTPHeader
 
 type Ignition struct {
 	Config   IgnitionConfig `yaml:"config"`
+	Oci      Oci            `yaml:"oci"`
 	Proxy    Proxy          `yaml:"proxy"`
 	Security Security       `yaml:"security"`
 	Timeouts Timeouts       `yaml:"timeouts"`
@@ -144,6 +145,15 @@ type NodeGroup struct {
 type NodeUser struct {
 	ID   *int    `yaml:"id"`
 	Name *string `yaml:"name"`
+}
+
+type Oci struct {
+	Registries []OciRegistry `yaml:"registries"`
+}
+
+type OciRegistry struct {
+	Host     string `yaml:"host"`
+	Insecure *bool  `yaml:"insecure"`
 }
 
 type Partition struct {

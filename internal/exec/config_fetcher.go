@@ -45,6 +45,14 @@ type ConfigFetcher struct {
 // provided config will be returned unmodified. An updated fetcher will be
 // returned with any new timeouts set.
 func (f *ConfigFetcher) RenderConfig(cfg types.Config) (types.Config, error) {
+	return f.renderConfig(cfg, nil)
+}
+
+// renderConfig implements RenderConfig. parent carries the fetch settings
+// accumulated by the enclosing merge chain, so nested merges inherit them
+// without adding inherited fields to the returned config. A replace discards
+// the parent's settings.
+func (f *ConfigFetcher) renderConfig(cfg types.Config, parent *types.Config) (types.Config, error) {
 	if cfgRef := cfg.Ignition.Config.Replace; cfgRef.Source != nil {
 		newCfg, err := f.fetchReferencedConfig(cfgRef)
 		if err != nil {
@@ -53,12 +61,13 @@ func (f *ConfigFetcher) RenderConfig(cfg types.Config) (types.Config, error) {
 
 		// Replace the HTTP client in the fetcher to be configured with the
 		// timeouts of the new config
+		f.Fetcher.UpdateOCIConfig(newCfg.Ignition.Oci)
 		err = f.Fetcher.UpdateHttpTimeoutsAndCAs(newCfg.Ignition.Timeouts, newCfg.Ignition.Security.TLS.CertificateAuthorities, newCfg.Ignition.Proxy)
 		if err != nil {
 			return types.Config{}, err
 		}
 
-		return f.RenderConfig(newCfg)
+		return f.renderConfig(newCfg, nil)
 	}
 
 	mergedCfg := cfg
@@ -71,20 +80,40 @@ func (f *ConfigFetcher) RenderConfig(cfg types.Config) (types.Config, error) {
 		// Merge the old config with the new config before the new config has
 		// been rendered, so we can use the new config's timeouts and CAs when
 		// fetching more configs.
-		cfgForFetcherSettings := latest.Merge(mergedCfg, newCfg)
+		effectivePrev := effectiveConfig(parent, mergedCfg)
+		cfgForFetcherSettings := latest.Merge(effectivePrev, newCfg)
+		f.Fetcher.UpdateOCIConfig(cfgForFetcherSettings.Ignition.Oci)
 		err = f.Fetcher.UpdateHttpTimeoutsAndCAs(cfgForFetcherSettings.Ignition.Timeouts, cfgForFetcherSettings.Ignition.Security.TLS.CertificateAuthorities, cfgForFetcherSettings.Ignition.Proxy)
 		if err != nil {
 			return types.Config{}, err
 		}
 
-		newCfg, err = f.RenderConfig(newCfg)
+		renderedCfg, err := f.renderConfig(newCfg, &effectivePrev)
 		if err != nil {
 			return types.Config{}, err
 		}
 
-		mergedCfg = latest.Merge(mergedCfg, newCfg)
+		mergedCfg = latest.Merge(mergedCfg, renderedCfg)
+		// Rendering the child may have replaced the fetcher's settings with
+		// the child's own (or reset them to the defaults, if the child
+		// omitted them). Restore the accumulated settings so that the next
+		// sibling is fetched with the parent's registries, CAs, proxy and
+		// timeouts rather than whatever the child left behind.
+		restoredCfg := effectiveConfig(parent, mergedCfg)
+		f.Fetcher.UpdateOCIConfig(restoredCfg.Ignition.Oci)
+		if err := f.Fetcher.UpdateHttpTimeoutsAndCAs(restoredCfg.Ignition.Timeouts, restoredCfg.Ignition.Security.TLS.CertificateAuthorities, restoredCfg.Ignition.Proxy); err != nil {
+			return types.Config{}, err
+		}
 	}
 	return mergedCfg, nil
+}
+
+// effectiveConfig layers cfg's settings over the parent's accumulated ones.
+func effectiveConfig(parent *types.Config, cfg types.Config) types.Config {
+	if parent == nil {
+		return cfg
+	}
+	return latest.Merge(*parent, cfg)
 }
 
 // fetchReferencedConfig fetches and parses the requested config.

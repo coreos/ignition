@@ -42,6 +42,62 @@ When accessing a private Azure Blob Storage resource, ensure that the credential
 
 If Ignition is not running on an Azure system or if Azure credentials are unavailable, it can still access public Azure Blobs by falling back to an anonymous HTTP fetch.
 
+## OCI Artifact Access
+
+Ignition supports fetching configs and resources from OCI registries using the `oci://` URL scheme (spec version 3.7.0-experimental+):
+
+- `oci://<registry>/<repository>` (defaults to tag `latest`)
+- `oci://<registry>/<repository>:<tag>`
+- `oci://<registry>/<repository>@<algorithm>:<digest>` (`sha256` or `sha512`)
+- `oci://<registry>/<repository>:<tag>@<algorithm>:<digest>` (pinned to the given digest)
+
+When both a tag and a digest are given, the digest is fetched and the tag is not verified against it.
+
+The registry host must be specified explicitly. Ignition expects an OCI Image Manifest (or Docker v2 Schema 2 manifest). If the reference resolves to an OCI Image Index (or Docker Manifest List), Ignition automatically selects the manifest matching `linux/<arch>` for the running system's architecture.
+
+A manifest with more than one layer must be disambiguated with a layer selector in the URL:
+
+| Selector | Selects the layer whose |
+| - | - |
+| `?title=<name>` | `org.opencontainers.image.title` annotation matches (set by `oras push` from the file name) |
+| `?mediaType=<type>` | media type matches |
+| `?digest=<algo:hex>` | digest matches |
+| `?index=<n>` | zero-based position is `n` |
+
+At most one selector may be given, and it must match exactly one layer. Without a selector, the manifest must contain exactly one layer. This makes it possible to publish several files as one artifact and fetch them individually. Bearer tokens are cached for the lifetime of the Ignition process, so fetching several files from one artifact performs a single token exchange; each file re-reads the manifest.
+
+```console
+$ oras push --artifact-type application/vnd.fedora.sysext \
+    quay.io/example/fcos-sysexts:44 zoxide.raw htop.raw
+```
+
+```yaml
+storage:
+  files:
+    - path: /etc/extensions/zoxide.raw
+      mode: 0644
+      contents:
+        source: oci://quay.io/example/fcos-sysexts@sha256:<manifest-digest>?title=zoxide.raw
+```
+
+Ignition does not extract archives or stack layers: the selected layer is written to a single file verbatim, so container images whose payload is a filesystem tree are not supported.
+
+All downloaded manifests (when referenced by digest) and layer blobs are verified against their OCI digests. Ignition connects to OCI registries over HTTPS by default using the system CA pool plus any custom CAs configured in `ignition.security.tls.certificateAuthorities`, and supports anonymous access as well as anonymous OCI Bearer token exchange.
+
+Custom CAs and `ignition.oci` registry settings take effect once the configuration that declares them has been loaded. During boot that includes the `config.merge` and `config.replace` targets of that configuration. `ignition-apply` applies `ignition.oci` registry settings before rendering the config chain, so those targets use the configured registry policy; custom CAs and the other HTTP settings are applied only after rendering, so its first fetches use the default trust store.
+
+For local development against plaintext HTTP registries, set `insecure: true` for the specific registry host under `ignition.oci.registries`:
+
+```yaml
+ignition:
+  oci:
+    registries:
+      - host: localhost:5000
+        insecure: true
+```
+
+Like the other `ignition` fetch settings, this applies only once a configuration has been loaded. A configuration fetched directly from `ignition.config.url` (or a platform userdata URL) is retrieved before any configuration is loaded: an `https://` URL uses HTTPS with the system CA pool, an `http://` URL uses plaintext HTTP, and an `oci://` URL always uses HTTPS with the system CA pool, since there is no configuration yet to opt into plaintext or to supply additional CAs.
+
 ## HTTP headers
 
 When fetching data from an HTTP URL for config references, CA references and file contents, additional headers can be attached to the request using the `httpHeaders` attribute. This allows downloading data from servers that require authentication or some additional parameters from your request.

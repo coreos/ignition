@@ -78,6 +78,9 @@
         "security": {
           "$ref": "#/definitions/ignition/definitions/security"
         },
+        "oci": {
+          "$ref": "#/definitions/ignition/definitions/oci"
+        },
         "proxy": {
           "$ref": "#/definitions/ignition/definitions/proxy"
         }
@@ -112,6 +115,31 @@
               }
             }
           }
+        },
+        "oci": {
+          "type": "object",
+          "properties": {
+            "registries": {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/ignition/definitions/ociRegistry"
+              }
+            }
+          }
+        },
+        "ociRegistry": {
+          "type": "object",
+          "properties": {
+            "host": {
+              "type": "string"
+            },
+            "insecure": {
+              "type": ["boolean", "null"]
+            }
+          },
+          "required": [
+            "host"
+          ]
         },
         "proxy": {
           "type": "object",
