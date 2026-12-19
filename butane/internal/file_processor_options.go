@@ -20,27 +20,38 @@ import (
 	"strings"
 )
 
-func parseFileProcessorOptions(processor, extensions string, processorSet, extensionsSet bool) ([]string, error) {
+// stdinToken selects the root config when it is read from standard input.
+// It is never treated as a filename suffix.
+const stdinToken = "-"
+
+func parseFileProcessorOptions(processor, extensions string, processorSet, extensionsSet bool) ([]string, bool, error) {
 	if !processorSet && !extensionsSet {
-		return nil, nil
+		return nil, false, nil
 	}
 	if !processorSet {
-		return nil, errors.New("--file-processor-allowed-ext requires --file-processor")
+		return nil, false, errors.New("--file-processor-allowed-ext requires --file-processor")
 	}
 	if processor == "" {
-		return nil, errors.New("--file-processor must specify an executable")
+		return nil, false, errors.New("--file-processor must specify an executable")
 	}
 	if !extensionsSet || strings.TrimSpace(extensions) == "" {
-		return nil, errors.New("--file-processor requires a non-empty --file-processor-allowed-ext")
+		return nil, false, errors.New("--file-processor requires a non-empty --file-processor-allowed-ext")
 	}
-	allowed := strings.Split(extensions, ",")
-	for i, extension := range allowed {
-		allowed[i] = strings.TrimPrefix(strings.TrimSpace(extension), ".")
-		if allowed[i] == "" {
-			return nil, errors.New("empty extension in --file-processor-allowed-ext")
+	var suffixes []string
+	stdin := false
+	for _, extension := range strings.Split(extensions, ",") {
+		extension = strings.TrimSpace(extension)
+		if extension == stdinToken {
+			stdin = true
+			continue
 		}
+		extension = strings.TrimPrefix(extension, ".")
+		if extension == "" {
+			return nil, false, errors.New("empty extension in --file-processor-allowed-ext")
+		}
+		suffixes = append(suffixes, extension)
 	}
-	return allowed, nil
+	return suffixes, stdin, nil
 }
 
 func matchesExtension(path string, extensions []string) bool {

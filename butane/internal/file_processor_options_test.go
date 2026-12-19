@@ -24,6 +24,7 @@ func TestParseFileProcessorOptions(t *testing.T) {
 		name, processor, extensions string
 		processorSet, extensionsSet bool
 		want                        []string
+		wantStdin                   bool
 		wantError                   bool
 	}{
 		{name: "disabled"},
@@ -36,15 +37,20 @@ func TestParseFileProcessorOptions(t *testing.T) {
 		{name: "explicit empty allowlist alone", extensionsSet: true, wantError: true},
 		{name: "empty entry", processor: "renderer", extensions: "bu,,txt", processorSet: true, extensionsSet: true, wantError: true},
 		{name: "dot entry", processor: "renderer", extensions: ".", processorSet: true, extensionsSet: true, wantError: true},
-		{name: "normalized suffixes", processor: "renderer", extensions: " .bu, templated.yml,stdin,* ", processorSet: true, extensionsSet: true, want: []string{"bu", "templated.yml", "stdin", "*"}},
+		{name: "normalized suffixes", processor: "renderer", extensions: " .bu, templated.yml,stdin, - ,* ", processorSet: true, extensionsSet: true, want: []string{"bu", "templated.yml", "stdin", "*"}, wantStdin: true},
+		{name: "stdin token alone", processor: "renderer", extensions: "-", processorSet: true, extensionsSet: true, wantStdin: true},
+		{name: "dotted dash is a suffix", processor: "renderer", extensions: ".-", processorSet: true, extensionsSet: true, want: []string{"-"}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			got, err := parseFileProcessorOptions(test.processor, test.extensions, test.processorSet, test.extensionsSet)
+			got, gotStdin, err := parseFileProcessorOptions(test.processor, test.extensions, test.processorSet, test.extensionsSet)
 			if (err != nil) != test.wantError {
 				t.Fatalf("unexpected error: %v", err)
 			}
 			if !reflect.DeepEqual(got, test.want) {
 				t.Fatalf("got %v, want %v", got, test.want)
+			}
+			if gotStdin != test.wantStdin {
+				t.Fatalf("got stdin %v, want %v", gotStdin, test.wantStdin)
 			}
 		})
 	}
@@ -65,6 +71,7 @@ func TestMatchesExtension(t *testing.T) {
 		{name: "binary", extensions: []string{"*"}, want: true},
 		{name: "config.BU", extensions: []string{"bu"}},
 		{name: "parent.bu/config.txt", extensions: []string{"bu"}},
+		{name: "notes.stdin", extensions: []string{"stdin"}, want: true},
 	} {
 		if got := matchesExtension(test.name, test.extensions); got != test.want {
 			t.Errorf("matchesExtension(%q, %v) = %v, want %v", test.name, test.extensions, got, test.want)

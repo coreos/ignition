@@ -17,7 +17,6 @@ package main
 import (
 	"fmt"
 	"os"
-	"slices"
 
 	"github.com/spf13/pflag"
 
@@ -100,7 +99,7 @@ func main() {
 	pflag.StringVarP(&output, "output", "o", "", "write to output file instead of stdout")
 	pflag.StringVarP(&options.FilesDir, "files-dir", "d", "", "allow embedding local files from this directory")
 	pflag.StringVar(&processor, "file-processor", "", "external stdin/stdout processor (requires --file-processor-allowed-ext)")
-	pflag.StringVar(&extensions, "file-processor-allowed-ext", "", "required, non-empty comma-separated suffixes; 'stdin' enables stdin, '*' matches named files only (excludes stdin)")
+	pflag.StringVar(&extensions, "file-processor-allowed-ext", "", "required, non-empty comma-separated suffixes; '-' enables stdin, '*' matches named files only (excludes stdin)")
 
 	pflag.Usage = func() {
 		_, _ = fmt.Fprintf(pflag.CommandLine.Output(), "Usage: %s [options] [input-file]\n", os.Args[0])
@@ -138,7 +137,7 @@ func main() {
 		fmt.Println(version.String)
 		os.Exit(0)
 	}
-	allowedExtensions, err := parseFileProcessorOptions(processor, extensions,
+	allowedExtensions, stdinSelected, err := parseFileProcessorOptions(processor, extensions,
 		pflag.CommandLine.Changed("file-processor"),
 		pflag.CommandLine.Changed("file-processor-allowed-ext"))
 	if err != nil {
@@ -154,7 +153,7 @@ func main() {
 	}
 
 	inputProcessor := processor
-	if (input == "" && !slices.Contains(allowedExtensions, "stdin")) ||
+	if (input == "" && !stdinSelected) ||
 		(input != "" && !matchesExtension(input, allowedExtensions)) {
 		inputProcessor = ""
 	}

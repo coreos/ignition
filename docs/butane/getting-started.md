@@ -123,12 +123,12 @@ butane --files-dir . \
   config.bu > config.ign
 ```
 
-The allowed values are comma-separated filename suffixes. Matching is case-sensitive, and a leading dot is optional; multi-part suffixes such as `tar.gz` are supported. The special value `*` matches all named files. The special value `stdin` enables processing the root config when it is read from standard input. The `*` value alone does not enable stdin processing; use `--file-processor-allowed-ext='*,stdin'` to select both. For example:
+The allowed values are comma-separated filename suffixes. Matching is case-sensitive, and a leading dot is optional; multi-part suffixes such as `tar.gz` are supported. The special value `*` matches all named files. The special value `-` enables processing the root config when it is read from standard input; it is never matched as a filename suffix. Any other value, including `stdin`, is an ordinary suffix. The `*` value alone does not enable stdin processing; use `--file-processor-allowed-ext='*,-'` to select both. For example:
 
 ```sh
 cat config.bu | butane --files-dir . \
   --file-processor gomplate \
-  --file-processor-allowed-ext bu,stdin > config.ign
+  --file-processor-allowed-ext bu,- > config.ign
 ```
 
 With stdin input, Butane passes the complete input document through the processor before parsing it. Named root input files are processed when their suffix matches. This includes inline text in the root config, since the complete document is processed as a whole. Selected local files are processed when Butane reads them, including local file contents, SSH keys, systemd units, drop-ins, Quadlet files, and regular file payloads found under tree sources. Files whose suffix does not match are read unchanged. The existing `--files-dir` rules for local resources remain in effect.

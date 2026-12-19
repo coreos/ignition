@@ -143,7 +143,7 @@ storage:
 		cliMustEqual(t, "processor-rendered", string(cliContents(t, cliParseConfig(t, stdout), "/etc/message")))
 	})
 
-	t.Run("stdin is processed only by the explicit stdin sentinel", func(t *testing.T) {
+	t.Run("stdin is processed only by the - token", func(t *testing.T) {
 		input := []byte(cliConfigWithInline("processor-placeholder"))
 		for _, tc := range []struct {
 			name string
@@ -152,8 +152,9 @@ storage:
 		}{
 			{name: "named suffix does not match stdin", ext: "bu", want: "processor-placeholder"},
 			{name: "wildcard is for named files", ext: "*", want: "processor-placeholder"},
-			{name: "stdin sentinel", ext: "stdin", want: "processor-rendered"},
-			{name: "wildcard plus stdin sentinel", ext: "*,stdin", want: "processor-rendered"},
+			{name: "stdin suffix does not match stdin", ext: "stdin", want: "processor-placeholder"},
+			{name: "stdin token", ext: "-", want: "processor-rendered"},
+			{name: "wildcard plus stdin token", ext: "*,-", want: "processor-rendered"},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				stdout, stderr, err := cliRun(butane, input, "--raw", "--file-processor", processor, "--file-processor-allowed-ext="+tc.ext)
@@ -161,6 +162,14 @@ storage:
 				cliMustEqual(t, tc.want, string(cliContents(t, cliParseConfig(t, stdout), "/etc/message")))
 			})
 		}
+	})
+
+	t.Run("stdin is an ordinary suffix for named files", func(t *testing.T) {
+		input := filepath.Join(dir, "root.stdin")
+		cliWrite(t, input, cliConfigWithInline("processor-placeholder"), 0644)
+		stdout, stderr, err := cliRun(butane, nil, "--raw", "--file-processor", processor, "--file-processor-allowed-ext=stdin", input)
+		cliMustNoError(t, err, string(stderr))
+		cliMustEqual(t, "processor-rendered", string(cliContents(t, cliParseConfig(t, stdout), "/etc/message")))
 	})
 
 	t.Run("selected local files are processed and unlisted local files pass through", func(t *testing.T) {
