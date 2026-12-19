@@ -246,14 +246,30 @@ storage:
 		cliMustContain(t, string(stderr), "tree-error.txt")
 	})
 
-	t.Run("missing processor executable is reported", func(t *testing.T) {
+	t.Run("unusable processor executable fails before reading input", func(t *testing.T) {
 		input := filepath.Join(dir, "missing-executable.bu")
 		cliWrite(t, input, cliConfigWithInline("ordinary config"), 0644)
 		missing := filepath.Join(dir, "missing-processor")
-		_, stderr, err := cliRun(butane, nil, "--raw", "--file-processor", missing, "--file-processor-allowed-ext=bu", input)
-		cliMustError(t, err)
-		cliMustContain(t, string(stderr), "file processor")
-		cliMustContain(t, string(stderr), filepath.Base(input))
+		notExecutable := filepath.Join(dir, "not-executable-processor")
+		cliWrite(t, notExecutable, "#!/bin/sh\ncat\n", 0644)
+		for _, tc := range []struct {
+			name      string
+			processor string
+			stdin     []byte
+			args      []string
+		}{
+			{name: "missing with matching input", processor: missing, args: []string{"--file-processor-allowed-ext=bu", input}},
+			{name: "missing with unselected stdin", processor: missing, stdin: []byte(cliConfigWithInline("ordinary config")), args: []string{"--file-processor-allowed-ext=bu"}},
+			{name: "missing with unselected named input", processor: missing, args: []string{"--file-processor-allowed-ext=txt", input}},
+			{name: "not executable", processor: notExecutable, args: []string{"--file-processor-allowed-ext=txt", input}},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				_, stderr, err := cliRun(butane, tc.stdin, append([]string{"--raw", "--file-processor", tc.processor}, tc.args...)...)
+				cliMustError(t, err)
+				cliMustContain(t, string(stderr), "--file-processor")
+				cliMustContain(t, string(stderr), filepath.Base(tc.processor))
+			})
+		}
 	})
 }
 

@@ -17,6 +17,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"os/exec"
 
 	"github.com/spf13/pflag"
 
@@ -144,6 +145,12 @@ func main() {
 		fail("%v\n", err)
 	}
 	if processor != "" {
+		// Resolve up front so a bad path fails even if no file is selected.
+		resolved, err := exec.LookPath(processor)
+		if err != nil {
+			fail("invalid --file-processor: %v\n", err)
+		}
+		processor = resolved
 		options.LocalFileReader = func(path string) ([]byte, error) {
 			if !matchesExtension(path, allowedExtensions) {
 				return os.ReadFile(path)
