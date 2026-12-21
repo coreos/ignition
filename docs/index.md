@@ -26,12 +26,12 @@ The provisioning engine: what it does during first boot, how it fetches and vali
 
 The authoring format: the YAML you write by hand, the sugar it provides, and the spec version each variant targets.
 
-- [Butane configs](butane/getting-started.md): install Butane, write a config, feed it to Ignition.
-- [Butane examples](butane/examples.md): users, files, systemd units, filesystems, RAID and LUKS.
-- [Butane specifications](butane/specs.md): the per-variant specs and the Ignition spec each one targets.
-- [Upgrading configs](butane/upgrading.md): move an existing config to a newer spec version.
+- [Butane configs]({{ "/butane/getting-started/" | relative_url }}): install Butane, write a config, feed it to Ignition.
+- [Butane examples]({{ "/butane/examples/" | relative_url }}): users, files, systemd units, filesystems, RAID and LUKS.
+- [Butane specifications]({{ "/butane/specs/" | relative_url }}): the per-variant specs and the Ignition spec each one targets.
+- [Upgrading configs]({{ "/butane/upgrading/" | relative_url }}): move an existing config to a newer spec version.
 
 ## Both
 
-- [Configuration specifications](configuration-specifications.md): every spec version, for both formats, in one place.
+- [Configuration specifications]({{ "/configuration-specifications/" | relative_url }}): every spec version, for both formats, in one place.
 - [Development]({{ "/development/" | relative_url }}): working on Ignition and Butane.

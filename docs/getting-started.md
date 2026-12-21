@@ -66,12 +66,12 @@ Ignition is not typically run more than once during a machine's lifetime in a gi
 
 [conditions]: https://www.freedesktop.org/software/systemd/man/systemd.unit.html#ConditionFirstBoot=
 [butanespecs]: {{ "/butane/specs/" | relative_url }}
-[configspec]: specs.md
-[examples]: examples.md
-[firstboot]: rationale.md#ignition-runs-only-on-the-first-boot
+[configspec]: {{ "/specs/" | relative_url }}
+[examples]: {{ "/examples/" | relative_url }}
+[firstboot]: {{ "/rationale/#ignition-runs-only-on-the-first-boot" | relative_url }}
 [mime]: http://www.iana.org/assignments/media-types/application/vnd.coreos.ignition+json
-[operator-notes]: operator-notes.md
+[operator-notes]: {{ "/operator-notes/" | relative_url }}
 [releases]: https://github.com/coreos/ignition/releases
-[platforms]: supported-platforms.md
+[platforms]: {{ "/supported-platforms/" | relative_url }}
 [preset]: https://www.freedesktop.org/software/systemd/man/systemd.preset.html
 [troubleshooting]: #troubleshooting

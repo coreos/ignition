@@ -594,6 +594,6 @@ ignition:
 Note that if Butane encounters an Ignition version it does not know about (usually because it is from a newer release), it will show a warning and will continue processing. 
 This lets you embed newer Ignition versions in Butane configs without blocking on the validation by Butane.
 
-[spec]: specs.md
+[spec]: {{ "/butane/specs/" | relative_url }}
 [dropins]: https://www.freedesktop.org/software/systemd/man/systemd.unit.html#Description
 [fcos-auth-docs]: https://docs.fedoraproject.org/en-US/fedora-coreos/authentication
