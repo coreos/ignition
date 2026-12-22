@@ -272,3 +272,23 @@ func TestParseOCIRegistries(t *testing.T) {
 	assert.Equal(t, "registry.example.com", config.Ignition.Oci.Registries[0].Host)
 	assert.Equal(t, "localhost:5000", config.Ignition.Oci.Registries[1].Host)
 }
+
+// Registries are keyed by host, compared case-insensitively, so the generic
+// duplicate check rejects two entries for one registry. Otherwise an
+// insecure opt-in on either entry would silently apply to the host.
+func TestParseOCIRegistriesRejectsDuplicateHosts(t *testing.T) {
+	_, rpt, err := Parse([]byte(`{
+		"ignition": {
+			"version": "3.7.0-experimental",
+			"oci": {
+				"registries": [
+					{"host": "Registry.example.com:5000", "insecure": true},
+					{"host": "registry.example.com:5000", "insecure": false}
+				]
+			}
+		}
+	}`))
+	assert.ErrorIs(t, err, errors.ErrInvalid)
+	assert.True(t, rpt.IsFatal())
+	assert.Contains(t, rpt.String(), errors.ErrDuplicate.Error())
+}

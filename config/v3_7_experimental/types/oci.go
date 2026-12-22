@@ -190,7 +190,10 @@ func ParseOCIReference(u *url.URL) (OCIReference, error) {
 		return OCIReference{}, errors.ErrInvalidOCIReference
 	}
 
-	query, err := url.ParseQuery(u.RawQuery)
+	// A '+' is a literal character here, not an encoded space: media types
+	// such as application/vnd.oci.image.layer.v1.tar+gzip contain one, and
+	// url.ParseQuery would otherwise decode it as ' '. Use %20 for a space.
+	query, err := url.ParseQuery(strings.ReplaceAll(u.RawQuery, "+", "%2B"))
 	if err != nil {
 		// The query is part of the reference URL; a malformed one is not a
 		// layer selector problem.

@@ -333,8 +333,8 @@ func mapOCIRequestError(err error) error {
 
 // ociRedirectPolicy returns an HTTP redirect policy that allows plaintext
 // HTTP redirects only to hosts accepted by isInsecure (host:port), and strips
-// credentials when a redirect leaves the original origin. A nil isInsecure
-// allows no plaintext HTTP redirects.
+// credentials and the Referer header when a redirect leaves the original
+// origin. A nil isInsecure allows no plaintext HTTP redirects.
 func ociRedirectPolicy(isInsecure func(host string) bool) func(req *http.Request, via []*http.Request) error {
 	return func(req *http.Request, via []*http.Request) error {
 		if len(via) >= 10 {
@@ -367,6 +367,9 @@ func ociRedirectPolicy(isInsecure func(host string) bool) func(req *http.Request
 			if !sameOriginChain {
 				req.Header.Del("Authorization")
 				req.Header.Del("Cookie")
+				// net/http sets Referer from the previous hop, query
+				// string included, before calling this policy.
+				req.Header.Del("Referer")
 			}
 		}
 		return nil
@@ -726,6 +729,12 @@ func mapOCIError(err error, action string) error {
 		return ErrTimeout
 	}
 	if errors.Is(err, ErrFailed) {
+		// Transport failures such as an untrusted certificate or a plaintext
+		// response already wrap ErrFailed, but they arrive as *url.Error
+		// whose text carries the full request URL, query string included.
+		if msg := sanitizeOCIErrorMessage(err.Error()); msg != err.Error() {
+			return &sanitizedOCIError{msg: msg, err: err}
+		}
 		return err
 	}
 	return fmt.Errorf("%w: %s: %w", ErrFailed, action, &sanitizedOCIError{

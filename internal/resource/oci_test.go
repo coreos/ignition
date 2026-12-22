@@ -18,14 +18,20 @@ import (
 	"bufio"
 	"bytes"
 	"compress/gzip"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
 	"crypto/sha256"
 	"crypto/sha512"
 	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
 	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"math/big"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -1238,6 +1244,18 @@ func TestOCIRedirectPolicy(t *testing.T) {
 			t.FailNow()
 		}
 		assert.Contains(t, err.Error(), "refusing insecure redirect")
+	})
+
+	t.Run("drops Referer when a redirect leaves the origin", func(t *testing.T) {
+		policy := ociRedirectPolicy(nil)
+		hop0 := mkReq("https://registry.example.com/v2/org/app/blobs/sha256:abc?sig=secret", true)
+		hop1 := mkReq("https://cdn.example.com/blob", false)
+		hop1.Header.Set("Referer", hop0.URL.String())
+		err := policy(hop1, []*http.Request{hop0})
+		if !assert.NoError(t, err) {
+			t.FailNow()
+		}
+		assert.Empty(t, hop1.Header.Get("Referer"))
 	})
 
 	t.Run("preserves auth on same-origin https redirect", func(t *testing.T) {
@@ -2468,6 +2486,121 @@ func TestFetchFromOCI_ErrorDiagnosticOmitsSignedQuery(t *testing.T) {
 	assert.Contains(t, err.Error(), "403")
 	assert.NotContains(t, err.Error(), "supersecret")
 	assert.NotContains(t, err.Error(), "sig=")
+}
+
+// net/http sets Referer from the previous hop, query string included, before
+// it consults the redirect policy. A presigned URL must not be forwarded to a
+// different origin that way.
+func TestOCIRedirectPolicy_CrossOriginRedirectOmitsReferer(t *testing.T) {
+	var gotReferer atomic.Value
+	gotReferer.Store("unset")
+	dest := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotReferer.Store(r.Header.Get("Referer"))
+	}))
+	defer dest.Close()
+	src := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, dest.URL+"/final", http.StatusTemporaryRedirect)
+	}))
+	defer src.Close()
+
+	get := func(checkRedirect func(*http.Request, []*http.Request) error) string {
+		gotReferer.Store("unset")
+		client := &http.Client{CheckRedirect: checkRedirect}
+		resp, err := client.Get(src.URL + "/blob?sig=supersecret")
+		if !assert.NoError(t, err) {
+			t.FailNow()
+		}
+		_ = resp.Body.Close()
+		return gotReferer.Load().(string)
+	}
+
+	// Control: with net/http's default policy the signed URL is forwarded, so
+	// the assertion below cannot pass vacuously.
+	assert.Contains(t, get(nil), "sig=supersecret")
+
+	assert.Empty(t, get(ociRedirectPolicy(func(string) bool { return true })))
+}
+
+// newSelfSignedLoopbackCert returns a certificate for 127.0.0.1 that no test
+// fetcher trusts.
+func newSelfSignedLoopbackCert(t *testing.T) tls.Certificate {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if !assert.NoError(t, err) {
+		t.FailNow()
+	}
+	tmpl := &x509.Certificate{
+		SerialNumber: big.NewInt(1),
+		Subject:      pkix.Name{CommonName: "untrusted-cdn"},
+		NotBefore:    time.Now().Add(-time.Hour),
+		NotAfter:     time.Now().Add(time.Hour),
+		KeyUsage:     x509.KeyUsageDigitalSignature,
+		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+		IPAddresses:  []net.IP{net.ParseIP("127.0.0.1")},
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+	if !assert.NoError(t, err) {
+		t.FailNow()
+	}
+	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key}
+}
+
+// Transport failures already wrap ErrFailed but arrive as *url.Error, whose
+// text carries the full request URL. A presigned CDN hop with an untrusted
+// certificate must not echo its query string.
+func TestFetchFromOCI_UntrustedPresignedHostErrorOmitsSignedQuery(t *testing.T) {
+	payload := []byte("untrusted-cdn-payload")
+	blobDigest := sha256Digest(payload)
+	manifest := makeSingleLayerManifest(t, ocispec.MediaTypeImageManifest, payload, blobDigest)
+
+	// httptest servers share one built-in certificate, so the CDN needs its
+	// own to fall outside the fetcher's pool.
+	cdn := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	cdn.TLS = &tls.Config{Certificates: []tls.Certificate{newSelfSignedLoopbackCert(t)}}
+	cdn.StartTLS()
+	defer cdn.Close()
+
+	reg := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v2/org/untrusted/manifests/v1":
+			w.Header().Set("Content-Type", ocispec.MediaTypeImageManifest)
+			_, _ = w.Write(manifest)
+		case "/v2/org/untrusted/blobs/" + blobDigest:
+			http.Redirect(w, r, cdn.URL+"/presigned/blob?sig=supersecret&expires=1", http.StatusTemporaryRedirect)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer reg.Close()
+
+	f := newTestFetcherWithTLSServer(t, reg)
+	_, err := f.FetchToBuffer(mustURL(t, fmt.Sprintf("oci://%s/org/untrusted:v1", strings.TrimPrefix(reg.URL, "https://"))), FetchOptions{})
+	if !assert.Error(t, err) {
+		t.FailNow()
+	}
+	assert.ErrorIs(t, err, ErrFailed)
+	assert.Contains(t, err.Error(), "certificate")
+	assert.NotContains(t, err.Error(), "supersecret")
+	assert.NotContains(t, err.Error(), "sig=")
+}
+
+func TestMapOCIErrorSanitizesErrorsWrappingErrFailed(t *testing.T) {
+	t.Run("strips the query and keeps the chain", func(t *testing.T) {
+		inner := &url.Error{Op: "Get", URL: "https://cdn.example/blob?sig=supersecret", Err: errors.New("boom")}
+		in := fmt.Errorf("%w: %w", ErrFailed, inner)
+		got := mapOCIError(in, "fetching blob")
+		assert.ErrorIs(t, got, ErrFailed)
+		assert.ErrorIs(t, got, inner)
+		assert.NotContains(t, got.Error(), "supersecret")
+		assert.Contains(t, got.Error(), "https://cdn.example/blob")
+	})
+
+	t.Run("returns an error without a URL query unchanged", func(t *testing.T) {
+		in := fmt.Errorf("%w: OCI manifest contains no layers", ErrFailed)
+		assert.Same(t, in, mapOCIError(in, "fetching manifest"))
+	})
 }
 
 // A plaintext HTTP response to an HTTPS attempt is a deterministic scheme

@@ -64,7 +64,7 @@ A manifest with more than one layer must be disambiguated with a layer selector 
 | `?digest=<algo:hex>` | digest matches |
 | `?index=<n>` | zero-based position is `n` |
 
-At most one selector may be given, and it must match exactly one layer. Without a selector, the manifest must contain exactly one layer. This makes it possible to publish several files as one artifact and fetch them individually. Bearer tokens are cached for the lifetime of the Ignition process, so fetching several files from one artifact performs a single token exchange; each file re-reads the manifest.
+A `+` in a selector value is taken literally, so `?mediaType=application/vnd.oci.image.layer.v1.tar+gzip` works as written; use `%20` for a space. At most one selector may be given, and it must match exactly one layer. Without a selector, the manifest must contain exactly one layer. This makes it possible to publish several files as one artifact and fetch them individually. Bearer tokens are cached for the lifetime of the Ignition process, so fetching several files from one artifact performs a single token exchange; each file re-reads the manifest.
 
 ```console
 $ oras push --artifact-type application/vnd.fedora.sysext \

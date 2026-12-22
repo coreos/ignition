@@ -182,6 +182,24 @@ func TestParseOCIReference(t *testing.T) {
 				Layer: &OCILayerSelector{MediaType: util.StrToPtr("application/octet-stream")}},
 		},
 		{
+			name: "mediaType selector keeps a literal plus",
+			in:   "oci://ghcr.io/org/config:v1?mediaType=application/vnd.oci.image.layer.v1.tar+gzip",
+			out: OCIReference{Host: "ghcr.io", Repository: "org/config", Reference: "v1",
+				Layer: &OCILayerSelector{MediaType: util.StrToPtr("application/vnd.oci.image.layer.v1.tar+gzip")}},
+		},
+		{
+			name: "mediaType selector accepts a percent-encoded plus",
+			in:   "oci://ghcr.io/org/config:v1?mediaType=application/vnd.oci.image.layer.v1.tar%2Bgzip",
+			out: OCIReference{Host: "ghcr.io", Repository: "org/config", Reference: "v1",
+				Layer: &OCILayerSelector{MediaType: util.StrToPtr("application/vnd.oci.image.layer.v1.tar+gzip")}},
+		},
+		{
+			name: "title selector decodes %20 as a space",
+			in:   "oci://ghcr.io/org/config:v1?title=my%20file.raw",
+			out: OCIReference{Host: "ghcr.io", Repository: "org/config", Reference: "v1",
+				Layer: &OCILayerSelector{Title: util.StrToPtr("my file.raw")}},
+		},
+		{
 			name: "digest selector",
 			in:   "oci://ghcr.io/org/config:v1?digest=" + digest,
 			out: OCIReference{Host: "ghcr.io", Repository: "org/config", Reference: "v1",
