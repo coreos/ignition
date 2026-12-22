@@ -80,7 +80,7 @@ storage:
         source: oci://quay.io/example/fcos-sysexts@sha256:<manifest-digest>?title=zoxide.raw
 ```
 
-Ignition does not extract archives or stack layers: the selected layer is written to a single file verbatim, so container images whose payload is a filesystem tree are not supported.
+Ignition does not extract archives or stack layers: the selected layer is written to a single file, so container images whose payload is a filesystem tree are not supported. The layer is written verbatim unless the resource sets `compression: gzip`, in which case Ignition decompresses that one blob first. That is decompression, not archive extraction.
 
 All downloaded manifests (when referenced by digest) and layer blobs are verified against their OCI digests. Ignition connects to OCI registries over HTTPS by default using the system CA pool plus any custom CAs configured in `ignition.security.tls.certificateAuthorities`, and supports anonymous access as well as anonymous OCI Bearer token exchange.
 
