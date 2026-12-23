@@ -22,7 +22,14 @@ import (
 
 func translateIgnition(old old_types.Ignition) (ret types.Ignition) {
 	// use a new translator so we don't recurse infinitely
-	translate.NewTranslator().Translate(&old, &ret)
+	tr := translate.NewTranslator()
+	// ignition.oci is new in 3.7; the remaining fields are unchanged, so
+	// they are copied explicitly rather than through a whole-struct
+	// translation, which requires matching field sets.
+	tr.Translate(&old.Config, &ret.Config)
+	tr.Translate(&old.Proxy, &ret.Proxy)
+	tr.Translate(&old.Security, &ret.Security)
+	tr.Translate(&old.Timeouts, &ret.Timeouts)
 	ret.Version = types.MaxVersion.String()
 	return
 }

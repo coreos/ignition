@@ -63,7 +63,19 @@ type HttpClient struct {
 	timeout time.Duration
 
 	transport *http.Transport
-	cas       map[string][]byte
+	cas       map[caCacheKey][]byte
+}
+
+// caCacheKey identifies a fetched CA blob by everything that can change the
+// bytes returned for it. The transport field distinguishes an oci:// source
+// fetched over HTTP from the same source fetched over HTTPS after the registry
+// policy changed.
+type caCacheKey struct {
+	source       string
+	transport    string
+	verification string
+	compression  string
+	headers      string
 }
 
 func (f *Fetcher) UpdateHttpTimeoutsAndCAs(timeouts types.Timeouts, cas []types.Resource, proxy types.Proxy) error {
@@ -146,9 +158,6 @@ func (f *Fetcher) getCABlob(ca types.Resource) ([]byte, error) {
 		f.Logger.Crit("invalid CA: %v", ignerrors.ErrSourceRequired)
 		return nil, ignerrors.ErrSourceRequired
 	}
-	if blob, ok := f.client.cas[*ca.Source]; ok {
-		return blob, nil
-	}
 	u, err := url.Parse(*ca.Source)
 	if err != nil {
 		f.Logger.Crit("Unable to parse CA URL: %s", err)
@@ -185,6 +194,11 @@ func (f *Fetcher) getCABlob(ca types.Resource) ([]byte, error) {
 		compression = *ca.Compression
 	}
 
+	key := f.caCacheKey(ca, u, headers, compression)
+	if blob, ok := f.client.cas[key]; ok {
+		return blob, nil
+	}
+
 	cablob, err := f.FetchToBuffer(*u, FetchOptions{
 		Hash:        hasher,
 		Headers:     headers,
@@ -195,9 +209,35 @@ func (f *Fetcher) getCABlob(ca types.Resource) ([]byte, error) {
 		f.Logger.Err("Unable to fetch CA (%s): %s", u, err)
 		return nil, err
 	}
-	f.client.cas[*ca.Source] = cablob
+	f.client.cas[key] = cablob
 	return cablob, nil
 
+}
+
+// caCacheKey builds the cache key for ca, using the effective transport
+// scheme an oci:// source will be fetched over under the active registry
+// policy.
+func (f *Fetcher) caCacheKey(ca types.Resource, u *url.URL, headers http.Header, compression string) caCacheKey {
+	transport := u.Scheme
+	if u.Scheme == "oci" {
+		transport = "https"
+		if f.isOCIHostInsecure(u.Host) {
+			transport = "http"
+		}
+	}
+	verification := ""
+	if ca.Verification.Hash != nil {
+		verification = *ca.Verification.Hash
+	}
+	var headerBuf strings.Builder
+	_ = headers.Write(&headerBuf)
+	return caCacheKey{
+		source:       *ca.Source,
+		transport:    transport,
+		verification: verification,
+		compression:  compression,
+		headers:      headerBuf.String(),
+	}
 }
 
 // RewriteCAsWithDataUrls will modify the passed in slice of CA references to
@@ -303,7 +343,7 @@ func (f *Fetcher) newHttpClient() error {
 		logger:    f.Logger,
 		timeout:   time.Duration(defaultHttpTotalTimeout) * time.Second,
 		transport: defaultClient.Transport.(*http.Transport),
-		cas:       make(map[string][]byte),
+		cas:       make(map[caCacheKey][]byte),
 	}
 	return nil
 }

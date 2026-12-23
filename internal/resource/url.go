@@ -39,6 +39,7 @@ import (
 	"github.com/coreos/vcontext/report"
 	"golang.org/x/oauth2"
 	"golang.org/x/oauth2/google"
+	"oras.land/oras-go/v2/registry/remote/auth"
 
 	"github.com/coreos/ignition/v2/config/v3_7_experimental/types"
 	providersUtil "github.com/coreos/ignition/v2/internal/providers/util"
@@ -116,6 +117,17 @@ type Fetcher struct {
 	// network"-related errors to ErrNeedNet. That way, distro integrators
 	// could distinguish between "partial" and full network bring-up.
 	Offline bool
+
+	// ociInsecureRegistries tracks registry hosts (lowercased) configured to
+	// use plaintext HTTP instead of HTTPS.
+	ociInsecureRegistries map[string]bool
+
+	// ociAuthHTTP and ociAuthHTTPS cache bearer tokens for OCI registries,
+	// separated by transport scheme so a token acquired over HTTPS is never
+	// sent over plaintext HTTP. Each is an interface over a pointer, so
+	// copies of the Fetcher (stages receive one) share the same caches.
+	ociAuthHTTP  auth.Cache
+	ociAuthHTTPS auth.Cache
 }
 
 type FetchOptions struct {
@@ -183,6 +195,8 @@ func (f *Fetcher) FetchToBuffer(u url.URL, opts FetchOptions) ([]byte, error) {
 		return buf.Bytes(), err
 	case "gs":
 		err = f.fetchFromGCS(u, dest, opts)
+	case "oci":
+		err = f.fetchFromOCI(u, dest, opts)
 	case "":
 		return nil, nil
 	default:
@@ -251,6 +265,8 @@ func (f *Fetcher) Fetch(u url.URL, dest *os.File, opts FetchOptions) error {
 		return f.fetchFromS3(u, dest, opts)
 	case "gs":
 		return f.fetchFromGCS(u, dest, opts)
+	case "oci":
+		return f.fetchFromOCI(u, dest, opts)
 	case "":
 		return nil
 	default:

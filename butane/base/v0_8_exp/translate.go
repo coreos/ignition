@@ -120,6 +120,7 @@ func translateIgnition(from Ignition, options common.TranslateOptions) (to types
 	tr.AddCustomTranslator(translateResource)
 	to.Version = types.MaxVersion.String()
 	tm, r = translate.Prefixed(tr, "config", &from.Config, &to.Config)
+	translate.MergeP(tr, tm, &r, "oci", &from.Oci, &to.Oci)
 	translate.MergeP(tr, tm, &r, "proxy", &from.Proxy, &to.Proxy)
 	translate.MergeP(tr, tm, &r, "security", &from.Security, &to.Security)
 	translate.MergeP(tr, tm, &r, "timeouts", &from.Timeouts, &to.Timeouts)

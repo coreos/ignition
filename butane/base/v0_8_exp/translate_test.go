@@ -3046,3 +3046,60 @@ WantedBy=multi-user.target`
 		})
 	}
 }
+
+func TestTranslateOCISecurity(t *testing.T) {
+	in := Config{
+		Ignition: Ignition{
+			Oci: Oci{
+				Registries: []OciRegistry{
+					{
+						Host:     "localhost:5000",
+						Insecure: util.BoolToPtr(true),
+					},
+				},
+			},
+		},
+		Storage: Storage{
+			Files: []File{
+				{
+					Path: "/etc/example",
+					Contents: Resource{
+						Source: util.StrToPtr("oci://localhost:5000/org/artifact:v1"),
+					},
+				},
+			},
+		},
+	}
+
+	expected := types.Config{
+		Ignition: types.Ignition{
+			Version: types.MaxVersion.String(),
+			Oci: types.Oci{
+				Registries: []types.OciRegistry{
+					{
+						Host:     "localhost:5000",
+						Insecure: util.BoolToPtr(true),
+					},
+				},
+			},
+		},
+		Storage: types.Storage{
+			Files: []types.File{
+				{
+					Node: types.Node{
+						Path: "/etc/example",
+					},
+					FileEmbedded1: types.FileEmbedded1{
+						Contents: types.Resource{
+							Source: util.StrToPtr("oci://localhost:5000/org/artifact:v1"),
+						},
+					},
+				},
+			},
+		},
+	}
+
+	got, _, r := in.ToIgn3_7Unvalidated(common.TranslateOptions{})
+	assert.Empty(t, r.String(), "unexpected translation report")
+	assert.Equal(t, expected, got, "translation mismatch")
+}
