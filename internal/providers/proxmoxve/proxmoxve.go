@@ -43,8 +43,11 @@ const (
 	ciuserdataPath = "/user-data"
 	// See https://bugzilla.proxmox.com/show_bug.cgi?id=2429 for more details about vendordata
 	civendordataPath = "/vendor-data"
-	deviceLabel      = "cidata"
 )
+
+// deviceLabels are the volume labels that cloud-init accepts for a NoCloud
+// config drive. Proxmox VE uses the lowercase one, so it goes first.
+var deviceLabels = []string{"cidata", "CIDATA"}
 
 func init() {
 	platform.Register(
@@ -78,7 +81,7 @@ func fetchConfig(f *resource.Fetcher) (types.Config, report.Report, error) {
 
 	go dispatch(
 		"config drive (cidata)", func() ([]byte, error) {
-			return fetchConfigFromDevice(f.Logger, ctx, filepath.Join(distro.DiskByLabelDir(), deviceLabel))
+			return fetchConfigFromDevice(f.Logger, ctx, distro.DiskByLabelDir())
 		},
 	)
 
@@ -95,14 +98,29 @@ func fileExists(path string) bool {
 	return (err == nil)
 }
 
-func fetchConfigFromDevice(logger *log.Logger, ctx context.Context, path string) ([]byte, error) {
-	for !fileExists(path) {
-		logger.Debug("config drive (%q) not found. Waiting...", path)
+// findDevice waits for a config drive with one of the known labels to appear
+// in dir and returns its path.
+func findDevice(logger *log.Logger, ctx context.Context, dir string) (string, error) {
+	for {
+		for _, label := range deviceLabels {
+			path := filepath.Join(dir, label)
+			if fileExists(path) {
+				return path, nil
+			}
+		}
+		logger.Debug("config drive (%q) not found in %q. Waiting...", deviceLabels, dir)
 		select {
 		case <-time.After(time.Second):
 		case <-ctx.Done():
-			return nil, ctx.Err()
+			return "", ctx.Err()
 		}
+	}
+}
+
+func fetchConfigFromDevice(logger *log.Logger, ctx context.Context, dir string) ([]byte, error) {
+	path, err := findDevice(logger, ctx, dir)
+	if err != nil {
+		return nil, err
 	}
 
 	logger.Debug("creating temporary mount point")
